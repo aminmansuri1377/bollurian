@@ -5,9 +5,15 @@ function readPrice(value: number | null | undefined): number | null {
   return value !== null && value !== undefined && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
+const SHARED_T16_BASE_PRICES: Readonly<Record<string, number>> = {
+  "P-BRACKET-T16": 3000,
+  "P-CLIP-T16": 3000,
+};
+
 /** Base price of one brand: its own catalog price, else the product base price. */
 export function getBaseBrandPrice(product: Product, brand: string): number | null {
-  return readPrice(product.brandPrices?.[brand] ?? product.price);
+  const sharedBasePrice = SHARED_T16_BASE_PRICES[getPriceKey(product, "")];
+  return readPrice(sharedBasePrice ?? product.brandPrices?.[brand] ?? product.price);
 }
 
 /** Brand-specific master price; falls back to the legacy per-product price, then the brand's catalog price. */

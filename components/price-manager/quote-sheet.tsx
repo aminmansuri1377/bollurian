@@ -2,7 +2,7 @@ import Image from "next/image";
 import type { ReactNode } from "react";
 import { formatMoney, formatNumber } from "@/lib/price-manager/format";
 import type { QuoteSettings, QuoteSummary } from "@/lib/price-manager/types";
-import { BrandWordmark } from "./brand-wordmark";
+import { HeroLogo } from "./hero-logo";
 import { QuoteMetadata } from "./quote-metadata";
 import { PricingSourceNotice } from "./pricing-source-notice";
 
@@ -84,13 +84,10 @@ export function QuoteSheet({
       </div>
       <footer
         aria-hidden="true"
-        className="mt-[42px] h-[128px] overflow-hidden rounded-b-[28px] px-[132px] pt-0"
+        className="mt-[42px] rounded-b-[28px] px-[132px] pb-2"
       >
         <div className="mx-auto mb-8 h-px w-[530px] bg-linear-to-r from-transparent via-outline to-transparent" />
-        <BrandWordmark
-          showSubtitle={false}
-          className="mx-auto h-auto w-[810px] text-brand"
-        />
+        <HeroLogo className="mx-auto block h-auto w-[420px] text-brand" />
       </footer>
     </section>
   );

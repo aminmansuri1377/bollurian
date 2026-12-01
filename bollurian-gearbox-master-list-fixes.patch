@@ -1,0 +1,302 @@
+diff --git a/components/price-manager/master-prices-dialog.tsx b/components/price-manager/master-prices-dialog.tsx
+index dcb6b4f..056cc9e 100644
+--- a/components/price-manager/master-prices-dialog.tsx
++++ b/components/price-manager/master-prices-dialog.tsx
+@@ -48,18 +48,40 @@ export function MasterPricesDialog({
+   onPreviousPriceChange,
+ }: MasterPricesDialogProps) {
+   const importInputRef = useRef<HTMLInputElement>(null);
++  const priceBeforeEdit = useRef<Record<string, number | null>>({});
+   const [transferMessage, setTransferMessage] = useState("");
+   const [transferError, setTransferError] = useState(false);
+   const [importing, setImporting] = useState(false);
++  const [searchQuery, setSearchQuery] = useState("");
+ 
+-  // One row per brand for products whose brand can be chosen; every other product has a single row.
+-  const entries = CLIENT_PRODUCTS.filter(
++  // One row per real master-price key. T16.T89/T16.T90 bracket and clip share one key.
++  const allEntries = CLIENT_PRODUCTS.filter(
+     (product) => product.id !== OMITTED_PRODUCT_ID,
+   ).flatMap((product) =>
+     isBrandSelectable(product)
+       ? product.brands.map((brand) => ({ product, brand }))
+       : [{ product, brand: resolveBrand(product, undefined) }],
+   );
++  const seenPriceKeys = new Set<string>();
++  const entries = allEntries.filter(({ product, brand }) => {
++    const key = getPriceKey(product, brand);
++    if (seenPriceKeys.has(key)) return false;
++    seenPriceKeys.add(key);
++    return true;
++  });
++  const normalizedSearch = searchQuery.trim().toLocaleLowerCase("fa-IR")
++    .replaceAll("ي", "ی")
++    .replaceAll("ك", "ک");
++  const filteredEntries = normalizedSearch
++    ? entries.filter(({ product, brand }) => {
++        const title = brand ? formatClientProductName(product, brand) : product.name;
++        const searchable = `${title} ${GROUP_LABELS[product.group]} ${product.id}`
++          .toLocaleLowerCase("fa-IR")
++          .replaceAll("ي", "ی")
++          .replaceAll("ك", "ک");
++        return searchable.includes(normalizedSearch);
++      })
++    : entries;
+ 
+   function exportPrices() {
+     try {
+@@ -151,6 +173,26 @@ export function MasterPricesDialog({
+         </p>
+       )}
+ 
++      <div className="mb-3 flex items-center gap-2">
++        <input
++          type="search"
++          value={searchQuery}
++          onChange={(event) => setSearchQuery(event.target.value)}
++          placeholder="جستجوی محصول، برند یا کد…"
++          aria-label="جستجو در لیست قیمت مادر"
++          className="h-10 flex-1 rounded-full border border-outline bg-white px-4 text-[12px] text-brand outline-none placeholder:text-caption focus-visible:ring-2 focus-visible:ring-brand/25"
++        />
++        {searchQuery && (
++          <button
++            type="button"
++            onClick={() => setSearchQuery("")}
++            className="h-10 cursor-pointer rounded-full border border-outline px-4 text-[11px] text-brand hover:bg-lavender/30"
++          >
++            پاک کردن
++          </button>
++        )}
++      </div>
++
+       <table className="w-full border-separate border-spacing-y-2 text-right text-[12px]">
+         <thead>
+           <tr>
+@@ -172,7 +214,7 @@ export function MasterPricesDialog({
+           </tr>
+         </thead>
+         <tbody>
+-          {entries.map(({ product, brand }) => {
++          {filteredEntries.map(({ product, brand }) => {
+             const priceKey = getPriceKey(product, brand);
+             const current = getMasterPrice(product, settings, brand);
+             const previous = getPreviousPrice(product, settings, brand);
+@@ -186,12 +228,28 @@ export function MasterPricesDialog({
+                   {formatMoney(getBaseBrandPrice(product, brand))}
+                 </td>
+                 <td className="px-2 py-2">
+-                  <NumberInput
+-                    value={current}
+-                    label={`قیمت مادر ${title}`}
+-                    onChange={(value) => onPriceChange(priceKey, value)}
+-                    className={priceInputClass}
+-                  />
++                  <div
++                    onFocus={() => {
++                      if (!Object.prototype.hasOwnProperty.call(priceBeforeEdit.current, priceKey)) {
++                        priceBeforeEdit.current[priceKey] = current;
++                      }
++                    }}
++                    onBlur={() => {
++                      const hadValue = Object.prototype.hasOwnProperty.call(priceBeforeEdit.current, priceKey);
++                      const before = priceBeforeEdit.current[priceKey];
++                      delete priceBeforeEdit.current[priceKey];
++                      if (hadValue && before !== null && before !== current) {
++                        onPreviousPriceChange(priceKey, before);
++                      }
++                    }}
++                  >
++                    <NumberInput
++                      value={current}
++                      label={`قیمت مادر ${title}`}
++                      onChange={(value) => onPriceChange(priceKey, value)}
++                      className={priceInputClass}
++                    />
++                  </div>
+                 </td>
+                 <td className="px-2 py-2">
+                   <NumberInput
+@@ -213,6 +271,13 @@ export function MasterPricesDialog({
+               </tr>
+             );
+           })}
++          {!filteredEntries.length && (
++            <tr>
++              <td colSpan={6} className="py-8 text-center text-[12px] text-caption">
++                محصولی با این عبارت پیدا نشد.
++              </td>
++            </tr>
++          )}
+         </tbody>
+       </table>
+     </Dialog>
+diff --git a/components/price-manager/quote-sheet.tsx b/components/price-manager/quote-sheet.tsx
+index 108bfbd..82d26ca 100644
+--- a/components/price-manager/quote-sheet.tsx
++++ b/components/price-manager/quote-sheet.tsx
+@@ -2,7 +2,7 @@ import Image from "next/image";
+ import type { ReactNode } from "react";
+ import { formatMoney, formatNumber } from "@/lib/price-manager/format";
+ import type { QuoteSettings, QuoteSummary } from "@/lib/price-manager/types";
+-import { BrandWordmark } from "./brand-wordmark";
++import { HeroLogo } from "./hero-logo";
+ import { QuoteMetadata } from "./quote-metadata";
+ import { PricingSourceNotice } from "./pricing-source-notice";
+ 
+@@ -84,13 +84,10 @@ export function QuoteSheet({
+       </div>
+       <footer
+         aria-hidden="true"
+-        className="mt-[42px] h-[128px] overflow-hidden rounded-b-[28px] px-[132px] pt-0"
++        className="mt-[42px] rounded-b-[28px] px-[132px] pb-2"
+       >
+         <div className="mx-auto mb-8 h-px w-[530px] bg-linear-to-r from-transparent via-outline to-transparent" />
+-        <BrandWordmark
+-          showSubtitle={false}
+-          className="mx-auto h-auto w-[810px] text-brand"
+-        />
++        <HeroLogo className="mx-auto block h-auto w-[420px] text-brand" />
+       </footer>
+     </section>
+   );
+diff --git a/lib/price-manager/brand-rules.ts b/lib/price-manager/brand-rules.ts
+index 527f1fd..a3d4220 100644
+--- a/lib/price-manager/brand-rules.ts
++++ b/lib/price-manager/brand-rules.ts
+@@ -1,5 +1,30 @@
+ import type { Product } from "./types";
+ 
++const SHARED_MASTER_PRICE_KEY_BY_PRODUCT: Readonly<Record<string, string>> = {
++  "P-BRACKET-T16.T89": "P-BRACKET-T16",
++  "P-BRACKET-T16.T90": "P-BRACKET-T16",
++  "P-CLIP-T16.T89": "P-CLIP-T16",
++  "P-CLIP-T16.T90": "P-CLIP-T16",
++};
++
++const SHARED_MASTER_PRICE_GROUPS = [
++  { key: "P-BRACKET-T16", legacyKeys: ["P-BRACKET-T16.T89", "P-BRACKET-T16.T90"] },
++  { key: "P-CLIP-T16", legacyKeys: ["P-CLIP-T16.T89", "P-CLIP-T16.T90"] },
++] as const;
++
++/** Merge old T16.T89/T16.T90 stored prices into the one real T16 bracket/clip price. */
++export function normalizeMasterPriceMap(values: Record<string, number>): Record<string, number> {
++  const normalized = { ...values };
++  for (const group of SHARED_MASTER_PRICE_GROUPS) {
++    if (normalized[group.key] === undefined) {
++      const legacyKey = group.legacyKeys.find((key) => normalized[key] !== undefined);
++      if (legacyKey) normalized[group.key] = normalized[legacyKey];
++    }
++    for (const legacyKey of group.legacyKeys) delete normalized[legacyKey];
++  }
++  return normalized;
++}
++
+ /**
+  * Items the client confirmed exist in exactly ONE model. Their brand can never be chosen,
+  * even if a brand list is added to the catalog later. (Client message, 1405/08/10.)
+@@ -48,5 +73,6 @@ export function resolveBrand(product: Product, savedBrand: string | undefined):
+ 
+ /** Settings key of a master price: one price per brand when the brand is selectable. */
+ export function getPriceKey(product: Product, brand: string): string {
+-  return isBrandSelectable(product) && brand ? `${product.id}::${brand}` : product.id;
++  const productKey = SHARED_MASTER_PRICE_KEY_BY_PRODUCT[product.id] ?? product.id;
++  return isBrandSelectable(product) && brand ? `${productKey}::${brand}` : productKey;
+ }
+diff --git a/lib/price-manager/client-rules.ts b/lib/price-manager/client-rules.ts
+index 64b1d20..05cb989 100644
+--- a/lib/price-manager/client-rules.ts
++++ b/lib/price-manager/client-rules.ts
+@@ -86,6 +86,9 @@ export function getClientBrandOptions(product: Product, activeBrand: string): st
+ }
+ 
+ function formatVisibleBrand(product: Product, brand: string): string {
++  // Keep the old internal key for saved prices/backups, but fix the client's visible spelling.
++  if (product.id === "R037" && brand === "لیفت گارو") return "لیفت گارد";
++
+   // The word «فول» belongs to the cabin-door product name, not to the Ravankar brand.
+   if ((product.id === "R020" || product.id === "P-LANDING-DOOR") && brand === "روانکار فول") return "روانکار";
+ 
+diff --git a/lib/price-manager/master-price.ts b/lib/price-manager/master-price.ts
+index 3854829..4b5602a 100644
+--- a/lib/price-manager/master-price.ts
++++ b/lib/price-manager/master-price.ts
+@@ -5,9 +5,15 @@ function readPrice(value: number | null | undefined): number | null {
+   return value !== null && value !== undefined && Number.isFinite(value) && value >= 0 ? value : null;
+ }
+ 
++const SHARED_T16_BASE_PRICES: Readonly<Record<string, number>> = {
++  "P-BRACKET-T16": 3000,
++  "P-CLIP-T16": 3000,
++};
++
+ /** Base price of one brand: its own catalog price, else the product base price. */
+ export function getBaseBrandPrice(product: Product, brand: string): number | null {
+-  return readPrice(product.brandPrices?.[brand] ?? product.price);
++  const sharedBasePrice = SHARED_T16_BASE_PRICES[getPriceKey(product, "")];
++  return readPrice(sharedBasePrice ?? product.brandPrices?.[brand] ?? product.price);
+ }
+ 
+ /** Brand-specific master price; falls back to the legacy per-product price, then the brand's catalog price. */
+diff --git a/lib/price-manager/price-transfer.ts b/lib/price-manager/price-transfer.ts
+index 9cf0e3a..0a61543 100644
+--- a/lib/price-manager/price-transfer.ts
++++ b/lib/price-manager/price-transfer.ts
+@@ -1,4 +1,4 @@
+-import { getPriceKey, isBrandSelectable, resolveBrand } from "./brand-rules";
++import { getPriceKey, isBrandSelectable, normalizeMasterPriceMap, resolveBrand } from "./brand-rules";
+ import { CLIENT_PRODUCTS } from "./client-products";
+ import { OMITTED_PRODUCT_ID } from "./constants";
+ import { getMasterPrice, getPreviousPrice } from "./master-price";
+@@ -21,7 +21,7 @@ interface PriceEntry {
+ }
+ 
+ function masterPriceEntries(): PriceEntry[] {
+-  return CLIENT_PRODUCTS
++  const entries = CLIENT_PRODUCTS
+     .filter((product) => product.id !== OMITTED_PRODUCT_ID)
+     .flatMap((product) => {
+       const brands = isBrandSelectable(product)
+@@ -33,6 +33,12 @@ function masterPriceEntries(): PriceEntry[] {
+         key: getPriceKey(product, brand),
+       }));
+     });
++  const seen = new Set<string>();
++  return entries.filter((entry) => {
++    if (seen.has(entry.key)) return false;
++    seen.add(entry.key);
++    return true;
++  });
+ }
+ 
+ function readPriceMap(value: unknown, fieldName: string): Record<string, number> {
+@@ -110,8 +116,8 @@ export async function readMasterPriceFile(file: File): Promise<ImportedMasterPri
+     throw new Error("این فایل، خروجی قیمت معتبر بلوریان نیست.");
+   }
+ 
+-  const prices = readPriceMap(raw.prices, "prices");
+-  const previousPrices = readPriceMap(raw.previousPrices ?? {}, "previousPrices");
++  const prices = normalizeMasterPriceMap(readPriceMap(raw.prices, "prices"));
++  const previousPrices = normalizeMasterPriceMap(readPriceMap(raw.previousPrices ?? {}, "previousPrices"));
+   assertCompatiblePriceKeys(prices);
+ 
+   const allowedKeys = new Set(Object.keys(prices));
+diff --git a/lib/price-manager/settings.ts b/lib/price-manager/settings.ts
+index be6a9aa..437f38d 100644
+--- a/lib/price-manager/settings.ts
++++ b/lib/price-manager/settings.ts
+@@ -1,3 +1,4 @@
++import { normalizeMasterPriceMap } from "./brand-rules";
+ import { INITIAL_SETTINGS, isSupportedStop, PACKAGE_OPTIONS } from "./constants";
+ import { getQuantityOverrideKey } from "./quantity-rules";
+ import { normalizeRailSelection } from "./rail-rules";
+@@ -31,8 +32,8 @@ export function parseSettings(value: unknown): QuoteSettings {
+     customer: typeof value.customer === "string" ? value.customer : "",
+     customerPhone: typeof value.customerPhone === "string" ? value.customerPhone : "",
+     quoteNumber: typeof value.quoteNumber === "string" ? value.quoteNumber : "",
+-    prices: readNumberMap(value.prices),
+-    previousPrices: readNumberMap(value.previousPrices),
++    prices: normalizeMasterPriceMap(readNumberMap(value.prices)),
++    previousPrices: normalizeMasterPriceMap(readNumberMap(value.previousPrices)),
+     quantities: {},
+     brands: isRecord(value.brands)
+       ? Object.fromEntries(Object.entries(value.brands).filter((entry): entry is [string, string] => typeof entry[1] === "string"))
