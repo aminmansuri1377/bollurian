@@ -48,8 +48,7 @@ export function QuoteSheet({
         <QuoteMetadata settings={settings} />
         {/* <PricingSourceNotice settings={settings} /> */}
         <div className="mt-[18px]">{children}</div>
-
-        <div className="mt-[20px] flex items-center justify-between gap-6">
+        <div className="mt-3 flex justify-start">
           <button
             type="button"
             onClick={onPrint}
@@ -63,14 +62,19 @@ export function QuoteSheet({
           >
             {isPrinting ? "آماده‌سازی…" : "خروجی PDF"}
           </button>
-          <p className="text-[11px] font-light">
-            {quote.incompleteRows.length ? "جمع اقلام تکمیل‌شده:" : "جمع کل:"}
-            <strong className="mr-3 text-[14px] font-medium tabular-nums">
-              {formatMoney(quote.total)}
-            </strong>
-            <span className="mr-1 text-[12px]">تومان</span>
-          </p>
         </div>
+        <div className="mt-[20px] flex min-h-[70px] items-center px-10 justify-between gap-4 rounded-full bg-linear-to-r from-[#082D59] via-[#174A80] to-[#245D98] py-[8px]">
+          <span className="text-[13px] font-semibold text-white">
+            {quote.incompleteRows.length
+              ? "جمع اقلام تکمیل‌شده:"
+              : "جمع کل هزینه ها:"}
+          </span>
+
+          <strong className="flex h-[42px] min-w-[245px] items-center justify-center rounded-full bg-white px-6 text-[17px] font-medium tabular-nums text-[#31577D]">
+            {formatMoney(quote.total)} تومان
+          </strong>
+        </div>
+
         {quote.incompleteRows.length > 0 && (
           <p
             className="mt-4 text-[12px] leading-6 text-amber-800"
