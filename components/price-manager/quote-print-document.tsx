@@ -124,7 +124,7 @@ export function QuotePrintDocument({
             .map((section) => (
               <div
                 key={section.category}
-                className="flex items-center justify-between gap-4 rounded-4xl border border-brand bg-white px-4 py-3"
+                className="flex items-center justify-between gap-4 rounded-4xl border border-brand bg-white px-4"
               >
                 <span className="text-[13px] font-bold text-brand">
                   جمع {section.label}:
@@ -140,7 +140,7 @@ export function QuotePrintDocument({
         <div className="flex justify-end pt-2">
           <div
             dir="rtl"
-            className="mt-5 flex min-h-[70px] w-full items-center justify-between gap-4 rounded-full border-2 border-brand px-10 py-[8px]"
+            className="mt-5 flex py-2 w-full items-center justify-between gap-4 rounded-full border-2 border-brand px-10"
           >
             <strong className="shrink-0 text-[13px] font-bold text-brand">
               جمع کل هزینه ها:
