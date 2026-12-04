@@ -172,13 +172,13 @@ export function ProductTable({
                 <div
                   role="cell"
                   aria-colspan={2}
-                  className="col-span-2 flex h-[32px] items-center justify-end px-5 text-[13px] font-semibold"
+                  className="col-span-2 flex h-[32px] items-center justify-end px-5 text-[14px] font-semibold"
                 >
                   جمع {section.label}
                 </div>
                 <div
                   role="cell"
-                  className={`${priceCell} h-[32px] border-brand text-[13px] font-semibold`}
+                  className={`${priceCell} h-[32px] border-brand text-[14px] font-semibold`}
                   title="جمع گروه به تومان"
                 >
                   <span className="inline-flex items-baseline gap-1 whitespace-nowrap">

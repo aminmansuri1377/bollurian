@@ -101,11 +101,11 @@ export function QuotePrintDocument({
               <tr className="break-inside-avoid [page-break-inside:avoid]">
                 <td
                   colSpan={3}
-                  className="px-3 py-1 text-left align-middle text-[13px] font-semibold"
+                  className="px-3 py-1 text-left align-middle text-[15px] font-semibold"
                 >
                   جمع {section.label}
                 </td>
-                <td className="whitespace-nowrap rounded-[14px] border border-brand px-1 py-1 text-center align-middle text-[12px] font-semibold tabular-nums">
+                <td className="whitespace-nowrap rounded-[14px] border border-brand px-1 py-1 text-center align-middle text-[14px] font-semibold tabular-nums">
                   <span className="inline-flex items-baseline justify-center gap-1">
                     <bdi>{formatMoney(section.subtotal)}</bdi>
                     <span className="text-[8px] text-brand/65">تومان</span>
@@ -126,11 +126,11 @@ export function QuotePrintDocument({
                 key={section.category}
                 className="flex items-center justify-between gap-4 rounded-4xl border border-brand bg-white px-4"
               >
-                <span className="text-[13px] font-bold text-brand">
+                <span className="text-[15px] font-bold text-brand">
                   جمع {section.label}:
                 </span>
 
-                <strong className="whitespace-nowrap rounded-full px-3 py-2 text-[12px] font-bold tabular-nums text-brand">
+                <strong className="whitespace-nowrap rounded-full px-3 py-2 text-[14px] font-bold tabular-nums text-brand">
                   <bdi>{formatMoney(section.subtotal)}</bdi>
                   <span className="mr-1 text-[10px] font-medium">تومان</span>
                 </strong>
