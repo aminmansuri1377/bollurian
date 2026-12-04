@@ -29,7 +29,11 @@ export function QuotePrintDocument({
     <section
       dir="rtl"
       aria-label={preview ? "پیش‌نمایش پیش‌فاکتور" : "نسخه چاپی پیش‌فاکتور"}
-      className={preview ? "block text-brand print:hidden" : "hidden text-brand print:block"}
+      className={
+        preview
+          ? "block text-brand print:hidden"
+          : "hidden text-brand print:block"
+      }
     >
       <header className="mb-5 break-inside-avoid">
         <Image
@@ -50,7 +54,9 @@ export function QuotePrintDocument({
           <span>تاریخ: {today}</span>
         </div>
       </header>
-      <table className={`w-full table-fixed border-separate [border-spacing:5px_6px] text-[12px] leading-[14px] ${boldText ? "font-bold" : "font-normal"}`}>
+      <table
+        className={`w-full table-fixed border-separate [border-spacing:5px_6px] text-[12px] leading-[14px] ${boldText ? "font-bold" : "font-normal"}`}
+      >
         <colgroup>
           <col className="w-[42%]" />
           <col className="w-[14%]" />
@@ -95,11 +101,11 @@ export function QuotePrintDocument({
               <tr className="break-inside-avoid [page-break-inside:avoid]">
                 <td
                   colSpan={3}
-                  className="px-3 py-1 text-left align-middle font-medium"
+                  className="px-3 py-1 text-left align-middle text-[15px] font-semibold"
                 >
                   جمع {section.label}
                 </td>
-                <td className="whitespace-nowrap rounded-[14px] border border-brand px-1 py-1 text-center align-middle font-medium tabular-nums">
+                <td className="whitespace-nowrap rounded-[14px] border border-brand px-1 py-1 text-center align-middle text-[14px] font-semibold tabular-nums">
                   <span className="inline-flex items-baseline justify-center gap-1">
                     <bdi>{formatMoney(section.subtotal)}</bdi>
                     <span className="text-[8px] text-brand/65">تومان</span>
@@ -111,8 +117,40 @@ export function QuotePrintDocument({
         ))}
       </table>
       <footer className="mt-4 break-inside-avoid">
-        <div className="flex justify-end border-t border-outline/40 pt-4 text-[11px]">
-          <strong>جمع کل: {formatMoney(quote.total)} تومان</strong>
+        {/* خلاصه مجدد جمع بخش‌ها */}
+        <div className="mt-6 space-y-2 break-inside-avoid">
+          {groupRowsByCategory(quote.enabledRows)
+            .filter((section) => section.hasSubtotal)
+            .map((section) => (
+              <div
+                key={section.category}
+                className="flex items-center justify-between gap-4 rounded-4xl border border-brand bg-white px-4"
+              >
+                <span className="text-[15px] font-bold text-brand">
+                  جمع {section.label}:
+                </span>
+
+                <strong className="whitespace-nowrap rounded-full px-3 py-2 text-[14px] font-bold tabular-nums text-brand">
+                  <bdi>{formatMoney(section.subtotal)}</bdi>
+                  <span className="mr-1 text-[10px] font-medium">تومان</span>
+                </strong>
+              </div>
+            ))}
+        </div>
+        <div className="flex justify-end pt-2">
+          <div
+            dir="rtl"
+            className="mt-5 flex py-2 w-full items-center justify-between gap-4 rounded-full border-2 border-brand px-10"
+          >
+            <strong className="shrink-0 text-[13px] font-bold text-brand">
+              جمع کل هزینه ها:
+            </strong>
+
+            <div className="flex h-[42px]  items-center justify-center gap-2 rounded-full bg-white text-[17px] font-semibold text-brand tabular-nums">
+              <bdi>{formatMoney(quote.total)}</bdi>
+              <span className="text-[12px] font-medium">تومان</span>
+            </div>
+          </div>
         </div>
         <div className="mt-10 flex justify-around text-[10px]">
           <span>مهر و امضای فروشنده</span>

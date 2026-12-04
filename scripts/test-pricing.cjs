@@ -336,9 +336,14 @@ async function run() {
     const invoice = invoices.find((i) => i.invoiceNumber === number);
     const quote5 = buildQuote(products, { ...INITIAL_SETTINGS, pack, stops: 5, capacity: "4-6" });
     equal(quote5.incompleteRows.length, 0, `${number}: nothing blank`);
-    invoice.rows.forEach((printedRow, index) => {
-      equal([quote5.rows[index].product.id, quote5.rows[index].quantity], [printedRow.productId, printedRow.printedQuantity], `${number} row ${printedRow.row}: id and quantity exactly as printed`);
+    invoice.rows.forEach((printedRow) => {
+      const quoteRow = quote5.rows.find((row) => row.product.id === printedRow.productId);
+      equal([quoteRow?.product.id, quoteRow?.quantity], [printedRow.productId, printedRow.printedQuantity], `${number} row ${printedRow.row}: id and quantity exactly as printed`);
     });
+    const startupStart = quote5.rows.findIndex((row) => row.product.id.startsWith("P-MOTOR-"));
+    equal(quote5.rows.slice(startupStart, startupStart + 4).map((row) => row.product.id), [
+      "P-MOTOR-6.1", "P-CONTROL-7.5", "P-LANDING-DOOR", "R020",
+    ], `${number}: requested startup opening order`);
     equal(quote5.rows.length, invoice.rows.length + (number === "19381" ? 1 : 0), `${number}: same rows, plus the steel cabin where the PDF omits it`);
   }
   for (const pack of ["rail", "mechanic"]) {

@@ -1,3 +1,4 @@
+import { normalizeMasterPriceMap } from "./brand-rules";
 import { INITIAL_SETTINGS, isSupportedStop, PACKAGE_OPTIONS } from "./constants";
 import { getQuantityOverrideKey } from "./quantity-rules";
 import { normalizeRailSelection } from "./rail-rules";
@@ -31,8 +32,8 @@ export function parseSettings(value: unknown): QuoteSettings {
     customer: typeof value.customer === "string" ? value.customer : "",
     customerPhone: typeof value.customerPhone === "string" ? value.customerPhone : "",
     quoteNumber: typeof value.quoteNumber === "string" ? value.quoteNumber : "",
-    prices: readNumberMap(value.prices),
-    previousPrices: readNumberMap(value.previousPrices),
+    prices: normalizeMasterPriceMap(readNumberMap(value.prices)),
+    previousPrices: normalizeMasterPriceMap(readNumberMap(value.previousPrices)),
     quantities: {},
     brands: isRecord(value.brands)
       ? Object.fromEntries(Object.entries(value.brands).filter((entry): entry is [string, string] => typeof entry[1] === "string"))

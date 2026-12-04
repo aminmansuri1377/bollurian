@@ -48,18 +48,40 @@ export function MasterPricesDialog({
   onPreviousPriceChange,
 }: MasterPricesDialogProps) {
   const importInputRef = useRef<HTMLInputElement>(null);
+  const priceBeforeEdit = useRef<Record<string, number | null>>({});
   const [transferMessage, setTransferMessage] = useState("");
   const [transferError, setTransferError] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
 
-  // One row per brand for products whose brand can be chosen; every other product has a single row.
-  const entries = CLIENT_PRODUCTS.filter(
+  // One row per real master-price key. T16.T89/T16.T90 bracket and clip share one key.
+  const allEntries = CLIENT_PRODUCTS.filter(
     (product) => product.id !== OMITTED_PRODUCT_ID,
   ).flatMap((product) =>
     isBrandSelectable(product)
       ? product.brands.map((brand) => ({ product, brand }))
       : [{ product, brand: resolveBrand(product, undefined) }],
   );
+  const seenPriceKeys = new Set<string>();
+  const entries = allEntries.filter(({ product, brand }) => {
+    const key = getPriceKey(product, brand);
+    if (seenPriceKeys.has(key)) return false;
+    seenPriceKeys.add(key);
+    return true;
+  });
+  const normalizedSearch = searchQuery.trim().toLocaleLowerCase("fa-IR")
+    .replaceAll("ي", "ی")
+    .replaceAll("ك", "ک");
+  const filteredEntries = normalizedSearch
+    ? entries.filter(({ product, brand }) => {
+        const title = brand ? formatClientProductName(product, brand) : product.name;
+        const searchable = `${title} ${GROUP_LABELS[product.group]} ${product.id}`
+          .toLocaleLowerCase("fa-IR")
+          .replaceAll("ي", "ی")
+          .replaceAll("ك", "ک");
+        return searchable.includes(normalizedSearch);
+      })
+    : entries;
 
   function exportPrices() {
     try {
@@ -151,6 +173,26 @@ export function MasterPricesDialog({
         </p>
       )}
 
+      <div className="mb-3 flex items-center gap-2">
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={(event) => setSearchQuery(event.target.value)}
+          placeholder="جستجوی محصول، برند یا کد…"
+          aria-label="جستجو در لیست قیمت مادر"
+          className="h-10 flex-1 rounded-full border border-outline bg-white px-4 text-[12px] text-brand outline-none placeholder:text-caption focus-visible:ring-2 focus-visible:ring-brand/25"
+        />
+        {searchQuery && (
+          <button
+            type="button"
+            onClick={() => setSearchQuery("")}
+            className="h-10 cursor-pointer rounded-full border border-outline px-4 text-[11px] text-brand hover:bg-lavender/30"
+          >
+            پاک کردن
+          </button>
+        )}
+      </div>
+
       <table className="w-full border-separate border-spacing-y-2 text-right text-[12px]">
         <thead>
           <tr>
@@ -172,7 +214,7 @@ export function MasterPricesDialog({
           </tr>
         </thead>
         <tbody>
-          {entries.map(({ product, brand }) => {
+          {filteredEntries.map(({ product, brand }) => {
             const priceKey = getPriceKey(product, brand);
             const current = getMasterPrice(product, settings, brand);
             const previous = getPreviousPrice(product, settings, brand);
@@ -186,12 +228,28 @@ export function MasterPricesDialog({
                   {formatMoney(getBaseBrandPrice(product, brand))}
                 </td>
                 <td className="px-2 py-2">
-                  <NumberInput
-                    value={current}
-                    label={`قیمت مادر ${title}`}
-                    onChange={(value) => onPriceChange(priceKey, value)}
-                    className={priceInputClass}
-                  />
+                  <div
+                    onFocus={() => {
+                      if (!Object.prototype.hasOwnProperty.call(priceBeforeEdit.current, priceKey)) {
+                        priceBeforeEdit.current[priceKey] = current;
+                      }
+                    }}
+                    onBlur={() => {
+                      const hadValue = Object.prototype.hasOwnProperty.call(priceBeforeEdit.current, priceKey);
+                      const before = priceBeforeEdit.current[priceKey];
+                      delete priceBeforeEdit.current[priceKey];
+                      if (hadValue && before !== null && before !== current) {
+                        onPreviousPriceChange(priceKey, before);
+                      }
+                    }}
+                  >
+                    <NumberInput
+                      value={current}
+                      label={`قیمت مادر ${title}`}
+                      onChange={(value) => onPriceChange(priceKey, value)}
+                      className={priceInputClass}
+                    />
+                  </div>
                 </td>
                 <td className="px-2 py-2">
                   <NumberInput
@@ -213,6 +271,13 @@ export function MasterPricesDialog({
               </tr>
             );
           })}
+          {!filteredEntries.length && (
+            <tr>
+              <td colSpan={6} className="py-8 text-center text-[12px] text-caption">
+                محصولی با این عبارت پیدا نشد.
+              </td>
+            </tr>
+          )}
         </tbody>
       </table>
     </Dialog>

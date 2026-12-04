@@ -1,4 +1,4 @@
-import { getPriceKey, isBrandSelectable, resolveBrand } from "./brand-rules";
+import { getPriceKey, isBrandSelectable, normalizeMasterPriceMap, resolveBrand } from "./brand-rules";
 import { CLIENT_PRODUCTS } from "./client-products";
 import { OMITTED_PRODUCT_ID } from "./constants";
 import { getMasterPrice, getPreviousPrice } from "./master-price";
@@ -21,7 +21,7 @@ interface PriceEntry {
 }
 
 function masterPriceEntries(): PriceEntry[] {
-  return CLIENT_PRODUCTS
+  const entries = CLIENT_PRODUCTS
     .filter((product) => product.id !== OMITTED_PRODUCT_ID)
     .flatMap((product) => {
       const brands = isBrandSelectable(product)
@@ -33,6 +33,12 @@ function masterPriceEntries(): PriceEntry[] {
         key: getPriceKey(product, brand),
       }));
     });
+  const seen = new Set<string>();
+  return entries.filter((entry) => {
+    if (seen.has(entry.key)) return false;
+    seen.add(entry.key);
+    return true;
+  });
 }
 
 function readPriceMap(value: unknown, fieldName: string): Record<string, number> {
@@ -110,8 +116,8 @@ export async function readMasterPriceFile(file: File): Promise<ImportedMasterPri
     throw new Error("این فایل، خروجی قیمت معتبر بلوریان نیست.");
   }
 
-  const prices = readPriceMap(raw.prices, "prices");
-  const previousPrices = readPriceMap(raw.previousPrices ?? {}, "previousPrices");
+  const prices = normalizeMasterPriceMap(readPriceMap(raw.prices, "prices"));
+  const previousPrices = normalizeMasterPriceMap(readPriceMap(raw.previousPrices ?? {}, "previousPrices"));
   assertCompatiblePriceKeys(prices);
 
   const allowedKeys = new Set(Object.keys(prices));

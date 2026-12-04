@@ -1,5 +1,30 @@
 import type { Product } from "./types";
 
+const SHARED_MASTER_PRICE_KEY_BY_PRODUCT: Readonly<Record<string, string>> = {
+  "P-BRACKET-T16.T89": "P-BRACKET-T16",
+  "P-BRACKET-T16.T90": "P-BRACKET-T16",
+  "P-CLIP-T16.T89": "P-CLIP-T16",
+  "P-CLIP-T16.T90": "P-CLIP-T16",
+};
+
+const SHARED_MASTER_PRICE_GROUPS = [
+  { key: "P-BRACKET-T16", legacyKeys: ["P-BRACKET-T16.T89", "P-BRACKET-T16.T90"] },
+  { key: "P-CLIP-T16", legacyKeys: ["P-CLIP-T16.T89", "P-CLIP-T16.T90"] },
+] as const;
+
+/** Merge old T16.T89/T16.T90 stored prices into the one real T16 bracket/clip price. */
+export function normalizeMasterPriceMap(values: Record<string, number>): Record<string, number> {
+  const normalized = { ...values };
+  for (const group of SHARED_MASTER_PRICE_GROUPS) {
+    if (normalized[group.key] === undefined) {
+      const legacyKey = group.legacyKeys.find((key) => normalized[key] !== undefined);
+      if (legacyKey) normalized[group.key] = normalized[legacyKey];
+    }
+    for (const legacyKey of group.legacyKeys) delete normalized[legacyKey];
+  }
+  return normalized;
+}
+
 /**
  * Items the client confirmed exist in exactly ONE model. Their brand can never be chosen,
  * even if a brand list is added to the catalog later. (Client message, 1405/08/10.)
@@ -48,5 +73,6 @@ export function resolveBrand(product: Product, savedBrand: string | undefined): 
 
 /** Settings key of a master price: one price per brand when the brand is selectable. */
 export function getPriceKey(product: Product, brand: string): string {
-  return isBrandSelectable(product) && brand ? `${product.id}::${brand}` : product.id;
+  const productKey = SHARED_MASTER_PRICE_KEY_BY_PRODUCT[product.id] ?? product.id;
+  return isBrandSelectable(product) && brand ? `${productKey}::${brand}` : productKey;
 }

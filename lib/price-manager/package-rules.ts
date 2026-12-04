@@ -60,8 +60,8 @@ export function hasRail(packageId: PackageId): boolean {
 type PackageConfig = Pick<QuoteSettings, "capacity" | "railTypes" | "stops">;
 
 /**
- * Row order follows the client's newest invoices (17784 automatic, 19381 semi-automatic):
- * mechanic, startup, doors / motor / controller, rail, and the all-steel cabin LAST in the four packages that have it.
+ * Row order follows the requested quote layout:
+ * mechanic, motor / controller / landing door / cabin door, remaining startup rows, rail, then the all-steel cabin.
  * The printed list of the chosen stop count decides which standard rows exist and which variant (cabin button) is used.
  */
 export function getPackageProductIds(packageId: PackageId, { capacity, railTypes, stops }: PackageConfig): string[] {
@@ -72,9 +72,11 @@ export function getPackageProductIds(packageId: PackageId, { capacity, railTypes
   if (parts.mechanic) ids.push(...membership.mechanic.map((id) => substitutions[id] ?? id));
   if (parts.startup) {
     const motorAndController = [`P-MOTOR-${requiredMotorPower(capacity)}`, `P-CONTROL-${requiredControllerPower(capacity)}`];
+    const doors = parts.startup === "auto" ? membership.autoDoors : membership.semiDoors;
+    const [cabinDoor, landingDoor] = doors;
+    ids.push(...motorAndController, landingDoor, cabinDoor);
     ids.push(...membership.startupHead, ...membership.startupWiring[parts.startup], ...membership.startupTail);
-    if (parts.startup === "auto") ids.push(...membership.autoDoors, ...motorAndController);
-    else ids.push(...membership.semiDoors, ...motorAndController, ...membership.semiTail);
+    if (parts.startup === "semi") ids.push(...membership.semiTail);
   }
   const listed = list ? ids.filter((id) => isListed(list, id)).map((id) => resolveVariant(list, id)) : ids;
   if (parts.rail) {

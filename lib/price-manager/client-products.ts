@@ -1,11 +1,12 @@
 import { PRODUCTS } from "./catalog";
 import type { Product } from "./types";
 
-const HIDDEN_PRODUCT_IDS: ReadonlySet<string> = new Set([
-  "P-STEEL-CABIN",
-]);
+const HIDDEN_PRODUCT_IDS: ReadonlySet<string> = new Set(["P-STEEL-CABIN"]);
 
-type ProductOverride = Pick<Partial<Product>, "name" | "brands" | "brandPrices">;
+type ProductOverride = Pick<
+  Partial<Product>,
+  "name" | "brands" | "brandPrices"
+>;
 
 /**
  * Client-requested presentation/catalog changes layered on top of the audited source catalog.
@@ -24,12 +25,18 @@ const PRODUCT_OVERRIDES: Readonly<Record<string, ProductOverride>> = {
   "P-FLOOR-BTN-GOLD-BLUE": {
     name: "شستی طبقه",
     brands: ["G07 مدیا نور آبی", "آذرتابش پلکسی نقره‌ای نور آبی"],
-    brandPrices: { "G07 مدیا نور آبی": 1000, "آذرتابش پلکسی نقره‌ای نور آبی": 2000 },
+    brandPrices: {
+      "G07 مدیا نور آبی": 1000,
+      "آذرتابش پلکسی نقره‌ای نور آبی": 2000,
+    },
   },
   "P-FLOOR-BTN-GOLD-RED": {
     name: "شستی طبقه",
     brands: ["G07 مدیا نور آبی", "آذرتابش پلکسی نقره‌ای نور آبی"],
-    brandPrices: { "G07 مدیا نور آبی": 1000, "آذرتابش پلکسی نقره‌ای نور آبی": 2000 },
+    brandPrices: {
+      "G07 مدیا نور آبی": 1000,
+      "آذرتابش پلکسی نقره‌ای نور آبی": 2000,
+    },
   },
   "P-MOTOR-6.1": { name: "موتور 6.1 کیلووات تک‌سرعته" },
   "P-MOTOR-7.3": { name: "موتور 7.3 کیلووات تک‌سرعته" },
@@ -56,12 +63,12 @@ const PRODUCT_OVERRIDES: Readonly<Record<string, ProductOverride>> = {
     },
   },
   R036: {
-    brands: ["بلوریان", "لیفت گارو"],
-    brandPrices: { بلوریان: 1000, "لیفت گارو": 2000 },
+    brands: ["بلوریان", "لیفت گارد"],
+    brandPrices: { بلوریان: 1000, "لیفت گارد": 2000 },
   },
   R037: {
-    brands: ["بلوریان", "لیفت گارو"],
-    brandPrices: { بلوریان: 1000, "لیفت گارو": 2000 },
+    brands: ["بلوریان", "لیفت گارد"],
+    brandPrices: { بلوریان: 1000, "لیفت گارد": 2000 },
   },
   "P-SEMI-DICTATOR": {
     name: "دیکتاتور",
@@ -86,11 +93,13 @@ function applyOverride(product: Product): Product {
     ...product,
     ...override,
     brands: override.brands ? [...override.brands] : product.brands,
-    brandPrices: override.brandPrices ? { ...override.brandPrices } : product.brandPrices,
+    brandPrices: override.brandPrices
+      ? { ...override.brandPrices }
+      : product.brandPrices,
   };
 }
 
 /** Products used by the actual desktop app. Hidden products remain in the audited source catalog. */
-export const CLIENT_PRODUCTS: Product[] = PRODUCTS
-  .filter((product) => !HIDDEN_PRODUCT_IDS.has(product.id))
-  .map(applyOverride);
+export const CLIENT_PRODUCTS: Product[] = PRODUCTS.filter(
+  (product) => !HIDDEN_PRODUCT_IDS.has(product.id),
+).map(applyOverride);
