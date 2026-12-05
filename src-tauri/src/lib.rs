@@ -1,4 +1,5 @@
 mod admin;
+mod pdf_export;
 mod price_write_policy;
 mod storage;
 
@@ -21,6 +22,20 @@ fn save_state(app: AppHandle, payload: String, session_token: Option<String>, ad
 #[tauri::command]
 fn save_quote(app: AppHandle, payload: String) -> Result<(), String> {
     storage::save_quote(&app, &payload)
+}
+
+/// Receives the finished PDF as raw bytes (header `x-file-name`), writes it to a writable folder and opens it.
+#[tauri::command]
+fn save_pdf(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<String, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("INVALID_PDF_PAYLOAD".to_string());
+    };
+    let file_name = request
+        .headers()
+        .get("x-file-name")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("Bollourian-quote.pdf");
+    pdf_export::save_pdf(&app, file_name, bytes)
 }
 
 #[tauri::command]
@@ -48,7 +63,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(AdminState::default())
         .invoke_handler(tauri::generate_handler![
-            load_state, save_state, save_quote, database_path,
+            load_state, save_state, save_quote, save_pdf, database_path,
             unlock_master_prices, lock_master_prices,
         ])
         .run(tauri::generate_context!())

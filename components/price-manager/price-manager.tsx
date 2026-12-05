@@ -67,6 +67,7 @@ export function PriceManager() {
           boldText={listBold}
           isPrinting={manager.isPrinting}
           onPrint={manager.printQuote}
+          onExportPdf={manager.exportPdf}
           onClose={manager.closePreview}
         />
       )}
