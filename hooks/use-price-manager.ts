@@ -13,6 +13,7 @@ import {
   saveQuote,
   saveSettings,
 } from "@/lib/price-manager/persistence";
+import { renderElementToPdf, savePdf } from "@/lib/price-manager/pdf-export";
 import type { LoadStatus, QuoteSettings, RailType } from "@/lib/price-manager/types";
 
 export function usePriceManager() {
@@ -128,6 +129,12 @@ export function usePriceManager() {
 
   const closePreview = useCallback(() => setPreviewOpen(false), []);
 
+  /** The history record is a courtesy copy: a database problem must never stop the PDF / print. */
+  function recordQuote() {
+    saveQuote(quoteSettings, quote).catch((error) => console.error("Saving the quote history failed", error));
+  }
+
+  /** System print dialog (kept as a second route; some company PCs block or lack a PDF printer). */
   async function printQuote() {
     if (status !== "ready" || isPrinting) return;
     if (!checkQuoteIsPrintable()) {
@@ -136,12 +143,33 @@ export function usePriceManager() {
     }
     setIsPrinting(true);
     try {
-      await saveQuote(quoteSettings, quote);
+      recordQuote();
       await document.fonts.ready;
       window.print();
     } catch (error) {
-      console.error("Exporting quote failed", error);
-      setMessage("ذخیره پیش‌فاکتور ناموفق بود؛ لطفاً دوباره تلاش کنید.");
+      console.error("Printing failed", error);
+      setMessage("باز کردن پنجره چاپ ممکن نشد؛ از دکمه «ذخیره PDF» استفاده کنید.");
+    } finally {
+      setIsPrinting(false);
+    }
+  }
+
+  /** Printer-independent PDF file. Resolves to a message for the preview window (success or failure). */
+  async function exportPdf(element: HTMLElement): Promise<{ ok: boolean; message: string }> {
+    if (status !== "ready" || isPrinting) return { ok: false, message: "" };
+    if (!checkQuoteIsPrintable()) {
+      setPreviewOpen(false);
+      return { ok: false, message: "" };
+    }
+    setIsPrinting(true);
+    try {
+      recordQuote();
+      const bytes = await renderElementToPdf(element);
+      const location = await savePdf(bytes, quoteSettings.quoteNumber);
+      return { ok: true, message: location ? `فایل PDF ذخیره شد:\n${location}` : "فایل PDF دانلود شد." };
+    } catch (error) {
+      console.error("Exporting PDF failed", error);
+      return { ok: false, message: "ساخت فایل PDF ناموفق بود. دوباره تلاش کنید یا از دکمه «چاپ» استفاده کنید." };
     } finally {
       setIsPrinting(false);
     }
@@ -151,6 +179,6 @@ export function usePriceManager() {
     settings, status, quote, message, setMessage,
     databasePath, today, isPrinting, previewOpen,
     updateSettings, updatePrice, updatePreviousPrice, updateBrand, updateRailType, toggleProduct, resetDemo,
-    openPreview, closePreview, printQuote,
+    openPreview, closePreview, printQuote, exportPdf,
   };
 }
