@@ -13,7 +13,7 @@ import {
   saveQuote,
   saveSettings,
 } from "@/lib/price-manager/persistence";
-import { renderElementToPdf, savePdf } from "@/lib/price-manager/pdf-export";
+import { renderPagesToPdf, savePdf } from "@/lib/price-manager/pdf-export";
 import type { LoadStatus, QuoteSettings, RailType } from "@/lib/price-manager/types";
 
 export function usePriceManager() {
@@ -155,7 +155,7 @@ export function usePriceManager() {
   }
 
   /** Printer-independent PDF file. Resolves to a message for the preview window (success or failure). */
-  async function exportPdf(element: HTMLElement): Promise<{ ok: boolean; message: string }> {
+  async function exportPdf(pages: HTMLElement[]): Promise<{ ok: boolean; message: string }> {
     if (status !== "ready" || isPrinting) return { ok: false, message: "" };
     if (!checkQuoteIsPrintable()) {
       setPreviewOpen(false);
@@ -164,7 +164,7 @@ export function usePriceManager() {
     setIsPrinting(true);
     try {
       recordQuote();
-      const bytes = await renderElementToPdf(element);
+      const bytes = await renderPagesToPdf(pages);
       const location = await savePdf(bytes, quoteSettings.quoteNumber);
       return { ok: true, message: location ? `فایل PDF ذخیره شد:\n${location}` : "فایل PDF دانلود شد." };
     } catch (error) {

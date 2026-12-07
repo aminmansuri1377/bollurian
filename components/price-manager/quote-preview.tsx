@@ -12,7 +12,7 @@ interface QuotePreviewProps {
   boldText: boolean;
   isPrinting: boolean;
   onPrint: () => void;
-  onExportPdf: (element: HTMLElement) => Promise<{ ok: boolean; message: string }>;
+  onExportPdf: (pages: HTMLElement[]) => Promise<{ ok: boolean; message: string }>;
   onClose: () => void;
 }
 
@@ -27,10 +27,13 @@ export function QuotePreview({ settings, quote, today, boldText, isPrinting, onP
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
 
   async function exportPdf() {
-    const element = pageRef.current?.querySelector<HTMLElement>("section");
-    if (!element) return;
+    // Every A4 sheet of the preview becomes one PDF page, in the same order.
+    const pages = Array.from(
+      pageRef.current?.querySelectorAll<HTMLElement>("[data-quote-page]") ?? [],
+    );
+    if (!pages.length) return;
     setResult(null);
-    const outcome = await onExportPdf(element);
+    const outcome = await onExportPdf(pages);
     if (outcome.message) setResult(outcome);
   }
 
@@ -104,8 +107,8 @@ export function QuotePreview({ settings, quote, today, boldText, isPrinting, onP
         </div>
       )}
       <div className="flex-1 overflow-y-auto px-6 py-8">
-        {/* A4 width minus the 12mm print margins on each side, like the printed page. */}
-        <div ref={pageRef} className="mx-auto w-[794px] bg-white p-[45px] shadow-lg shadow-brand/15">
+        {/* The document renders its own A4 sheets; they are stacked like pages of paper. */}
+        <div ref={pageRef} className="mx-auto w-[794px]">
           <QuotePrintDocument settings={settings} quote={quote} today={today} preview boldText={boldText} />
         </div>
       </div>

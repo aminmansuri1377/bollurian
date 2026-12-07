@@ -1,23 +1,26 @@
+import {
+  QUOTE_PAGE_HEIGHT,
+  QUOTE_PAGE_WIDTH,
+} from "./print-layout";
 import { isDesktopApp } from "./persistence";
 
 /**
  * Printer-independent PDF export.
  *
  * `window.print()` depends on the machine: WebView2 print policies, a missing "Microsoft Print to PDF",
- * a blocked print dialog... none of which the app can detect. This module instead draws the quote itself
- * (DOM -> SVG foreignObject -> canvas -> JPEG) and writes a real multi-page A4 PDF with no dependency,
- * so the result is identical on every computer, offline.
+ * a blocked print dialog... none of which the app can detect. This module instead draws each A4 sheet
+ * of the quote itself (DOM -> SVG foreignObject -> canvas -> JPEG) and writes a real multi-page A4 PDF
+ * with no dependency, so the result is identical on every computer, offline.
  */
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const XHTML_NS = "http://www.w3.org/1999/xhtml";
 
-/** A4 at 96 dpi (CSS px). The document is placed inside 12 mm margins, like the printed page. */
-const PAGE_WIDTH_PX = 794;
-const PAGE_HEIGHT_PX = 1123;
-const MARGIN_PX = 45;
-const PX_TO_PT = 0.75;
+/** A4 in PDF points, and the 96 dpi CSS px size of each rendered sheet. */
+const PAGE_WIDTH_PT = 595.28;
+const PAGE_HEIGHT_PT = 841.89;
 const MAX_CANVAS_SIDE = 16000;
+const MAX_SCALE = 2.5;
 
 function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -121,42 +124,58 @@ function canvasToJpeg(canvas: HTMLCanvasElement): Promise<Uint8Array> {
   });
 }
 
-/**
- * Page breaks sit between table rows (and before the footer block), never through a row.
- * Offsets are CSS px from the top of the document.
- */
-function computePageBreaks(root: HTMLElement, totalHeight: number, pageContentHeight: number): number[] {
-  const top = root.getBoundingClientRect().top;
-  const candidates: { at: number; keepWithNext: boolean }[] = [];
-  root.querySelectorAll("tr").forEach((row) => {
-    const rect = row.getBoundingClientRect();
-    // Add the table's row spacing so the next page starts cleanly under the cut.
-    const isSectionTitle = row.querySelector("th[colspan]") !== null;
-    candidates.push({ at: rect.bottom - top + 3, keepWithNext: isSectionTitle });
-  });
-  const footer = root.querySelector("footer");
-  if (footer) candidates.push({ at: footer.getBoundingClientRect().top - top, keepWithNext: false });
+interface RasterPage {
+  jpeg: Uint8Array;
+  width: number;
+  height: number;
+}
 
-  const breaks: number[] = [];
-  let start = 0;
-  while (totalHeight - start > pageContentHeight + 1) {
-    const limit = start + pageContentHeight;
-    let best = -1;
-    for (const candidate of candidates) {
-      if (candidate.at > start + 80 && candidate.at <= limit && !candidate.keepWithNext) best = Math.max(best, candidate.at);
-    }
-    // A single block taller than a page cannot be split cleanly: cut it at the page edge.
-    const at = best > 0 ? best : limit;
-    breaks.push(at);
-    start = at;
-  }
-  return breaks;
+/** One A4 sheet element -> one JPEG covering the whole sheet. */
+async function rasterizePage(element: HTMLElement, fontCss: string): Promise<RasterPage> {
+  const clone = element.cloneNode(true) as HTMLElement;
+  inlineComputedStyles(element, clone);
+  // The clone is laid out by the wrapper below, never by the on-screen page.
+  clone.style.margin = "0";
+  clone.style.width = `${QUOTE_PAGE_WIDTH}px`;
+  clone.style.height = `${QUOTE_PAGE_HEIGHT}px`;
+  clone.style.boxShadow = "none";
+  clone.style.display = "block";
+  await inlineImages(clone);
+
+  const wrapper = document.createElementNS(XHTML_NS, "div");
+  wrapper.setAttribute(
+    "style",
+    `width:${QUOTE_PAGE_WIDTH}px;height:${QUOTE_PAGE_HEIGHT}px;background:#ffffff;overflow:hidden;`,
+  );
+  wrapper.appendChild(clone);
+  const markup = new XMLSerializer().serializeToString(wrapper);
+
+  const svg =
+    `<svg xmlns="${SVG_NS}" width="${QUOTE_PAGE_WIDTH}" height="${QUOTE_PAGE_HEIGHT}" viewBox="0 0 ${QUOTE_PAGE_WIDTH} ${QUOTE_PAGE_HEIGHT}">` +
+    `<style><![CDATA[${fontCss.replace(/]]>/g, "")}]]></style>` +
+    `<foreignObject x="0" y="0" width="100%" height="100%">${markup}</foreignObject></svg>`;
+
+  // Fonts embedded in an SVG image are fetched lazily: render once to warm them up, then draw for real.
+  await loadSvgImage(svg);
+  const image = await loadSvgImage(svg);
+
+  const scale = Math.min(MAX_SCALE, MAX_CANVAS_SIDE / QUOTE_PAGE_HEIGHT, MAX_CANVAS_SIDE / QUOTE_PAGE_WIDTH);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(QUOTE_PAGE_WIDTH * scale);
+  canvas.height = Math.round(QUOTE_PAGE_HEIGHT * scale);
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Canvas is not available");
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+  return { jpeg: await canvasToJpeg(canvas), width: canvas.width, height: canvas.height };
 }
 
 const encoder = new TextEncoder();
 
-/** Minimal PDF writer: one full-width JPEG per A4 page. */
-function buildPdf(pages: { jpeg: Uint8Array; widthPx: number; heightPx: number; imgW: number; imgH: number }[]): Uint8Array {
+/** Minimal PDF writer: one full A4 JPEG per page. */
+function buildPdf(pages: RasterPage[]): Uint8Array {
   const chunks: Uint8Array[] = [];
   const offsets: number[] = [];
   let length = 0;
@@ -170,8 +189,6 @@ function buildPdf(pages: { jpeg: Uint8Array; widthPx: number; heightPx: number; 
     push(`${id} 0 obj\n`);
   };
 
-  const pageWidthPt = 595.28;
-  const pageHeightPt = 841.89;
   // Object ids: 1 catalog, 2 pages, then (page, content, image) per page.
   const pageIds = pages.map((_, index) => 3 + index * 3);
 
@@ -185,18 +202,15 @@ function buildPdf(pages: { jpeg: Uint8Array; widthPx: number; heightPx: number; 
     const pageId = pageIds[index];
     const contentId = pageId + 1;
     const imageId = pageId + 2;
-    const drawWidth = +(page.widthPx * PX_TO_PT).toFixed(2);
-    const drawHeight = +(page.heightPx * PX_TO_PT).toFixed(2);
-    const x = +((pageWidthPt - drawWidth) / 2).toFixed(2);
-    const y = +(pageHeightPt - MARGIN_PX * PX_TO_PT - drawHeight).toFixed(2);
-    const content = `q ${drawWidth} 0 0 ${drawHeight} ${x} ${y} cm /Im0 Do Q`;
+    // Each sheet already contains its own margins, so it covers the whole MediaBox.
+    const content = `q ${PAGE_WIDTH_PT} 0 0 ${PAGE_HEIGHT_PT} 0 0 cm /Im0 Do Q`;
 
     startObject(pageId);
-    push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidthPt} ${pageHeightPt}] /Resources << /XObject << /Im0 ${imageId} 0 R >> >> /Contents ${contentId} 0 R >>\nendobj\n`);
+    push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_WIDTH_PT} ${PAGE_HEIGHT_PT}] /Resources << /XObject << /Im0 ${imageId} 0 R >> >> /Contents ${contentId} 0 R >>\nendobj\n`);
     startObject(contentId);
     push(`<< /Length ${content.length} >>\nstream\n${content}\nendstream\nendobj\n`);
     startObject(imageId);
-    push(`<< /Type /XObject /Subtype /Image /Width ${page.imgW} /Height ${page.imgH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${page.jpeg.length} >>\nstream\n`);
+    push(`<< /Type /XObject /Subtype /Image /Width ${page.width} /Height ${page.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${page.jpeg.length} >>\nstream\n`);
     push(page.jpeg);
     push("\nendstream\nendobj\n");
   });
@@ -216,78 +230,20 @@ function buildPdf(pages: { jpeg: Uint8Array; widthPx: number; heightPx: number; 
   return output;
 }
 
-/** Renders the on-screen quote element into a PDF (A4, as many pages as needed). */
-export async function renderElementToPdf(element: HTMLElement): Promise<Uint8Array> {
+/**
+ * Renders the A4 sheets of the preview into one PDF: as many pages as the document
+ * has sheets, in the same order and with the same breaks the user sees.
+ */
+export async function renderPagesToPdf(pages: HTMLElement[]): Promise<Uint8Array> {
+  if (!pages.length) throw new Error("The quote has no pages to export");
   if (document.fonts?.ready) await document.fonts.ready;
 
-  const width = Math.ceil(element.getBoundingClientRect().width);
-
-  const clone = element.cloneNode(true) as HTMLElement;
-  inlineComputedStyles(element, clone);
-  // The clone is positioned by the wrapper below, never by the on-screen layout.
-  clone.style.margin = "0";
-  clone.style.width = `${width}px`;
-  clone.style.display = "block";
-  await inlineImages(clone);
-
-  // Measure the clone itself (what the image will show): inlined styles can differ from the live layout by a few px.
-  const holder = document.createElement("div");
-  holder.setAttribute("aria-hidden", "true");
-  holder.style.cssText = `position:absolute;left:-100000px;top:0;width:${width}px;visibility:hidden;pointer-events:none;`;
-  holder.appendChild(clone);
-  document.body.appendChild(holder);
-  const height = Math.ceil(clone.getBoundingClientRect().height);
-  const pageContentHeight = PAGE_HEIGHT_PX - MARGIN_PX * 2;
-  const breaks = computePageBreaks(clone, height, pageContentHeight);
-  holder.remove();
-
-  const wrapper = document.createElementNS(XHTML_NS, "div");
-  wrapper.setAttribute("style", `width:${width}px;background:#ffffff;`);
-  wrapper.appendChild(clone);
-  const markup = new XMLSerializer().serializeToString(wrapper);
   const fontCss = await collectFontFaceCss();
-
-  const svg =
-    `<svg xmlns="${SVG_NS}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
-    `<style><![CDATA[${fontCss.replace(/]]>/g, "")}]]></style>` +
-    `<foreignObject x="0" y="0" width="100%" height="100%">${markup}</foreignObject></svg>`;
-
-  // Fonts embedded in an SVG image are fetched lazily: render once to warm them up, then draw for real.
-  await loadSvgImage(svg);
-  const image = await loadSvgImage(svg);
-
-  const scale = Math.min(2.5, MAX_CANVAS_SIDE / height, MAX_CANVAS_SIDE / width);
-  const full = document.createElement("canvas");
-  full.width = Math.round(width * scale);
-  full.height = Math.round(height * scale);
-  const context = full.getContext("2d");
-  if (!context) throw new Error("Canvas is not available");
-  context.fillStyle = "#ffffff";
-  context.fillRect(0, 0, full.width, full.height);
-  context.drawImage(image, 0, 0, full.width, full.height);
-
-  const cuts = [0, ...breaks, height];
-  const pages: Parameters<typeof buildPdf>[0] = [];
-  for (let index = 0; index < cuts.length - 1; index += 1) {
-    const sliceTop = Math.round(cuts[index] * scale);
-    const sliceHeight = Math.max(1, Math.min(full.height - sliceTop, Math.round((cuts[index + 1] - cuts[index]) * scale)));
-    const slice = document.createElement("canvas");
-    slice.width = full.width;
-    slice.height = sliceHeight;
-    const sliceContext = slice.getContext("2d");
-    if (!sliceContext) throw new Error("Canvas is not available");
-    sliceContext.fillStyle = "#ffffff";
-    sliceContext.fillRect(0, 0, slice.width, slice.height);
-    sliceContext.drawImage(full, 0, sliceTop, full.width, sliceHeight, 0, 0, full.width, sliceHeight);
-    pages.push({
-      jpeg: await canvasToJpeg(slice),
-      widthPx: width,
-      heightPx: sliceHeight / scale,
-      imgW: slice.width,
-      imgH: slice.height,
-    });
+  const rendered: RasterPage[] = [];
+  for (const page of pages) {
+    rendered.push(await rasterizePage(page, fontCss));
   }
-  return buildPdf(pages);
+  return buildPdf(rendered);
 }
 
 function timestamp(): string {
