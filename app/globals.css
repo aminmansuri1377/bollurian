@@ -17,9 +17,9 @@
 }
 
 /*
- * The quote is already split into A4 sheets (794x1123px, with their own 12mm padding).
- * For the browser print dialog those sheets become the paper pages: the outer @page margin
- * is zero there (the sheet padding is the margin) and every sheet starts a new page.
+ * The quote is already split into A4 sheets (794x1123px, each with its own margins).
+ * For the browser print dialog those sheets become the paper pages: the outer @page
+ * margin is zero there (the sheet draws its own) and every sheet starts a new page.
  */
 @media print {
   @page {
@@ -36,10 +36,11 @@
   }
 
   [data-quote-page] {
-    width: auto !important;
-    height: auto !important;
-    padding: 12mm !important;
+    width: 794px !important;
+    height: 1123px !important;
+    padding: 0 !important;
     box-shadow: none !important;
+    overflow: hidden;
     break-after: page;
     page-break-after: always;
   }

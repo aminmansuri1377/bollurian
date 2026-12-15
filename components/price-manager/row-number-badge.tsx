@@ -6,7 +6,7 @@ interface RowNumberBadgeProps {
 
 const sizeClasses = {
   screen: "size-[34px] text-[12px]",
-  print: "size-[28px] text-[11px]",
+  print: "h-[36px] w-9 text-[12px]",
 } as const;
 
 /** Three round corners; the physical bottom-left corner joins the row border. */

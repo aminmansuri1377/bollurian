@@ -115,7 +115,7 @@ test("screen and print share the same three-round-corner badge", () => {
     assert.match(fs.readFileSync(path.join(root, file), "utf8"), /<RowNumberBadge /);
   }
   const document = fs.readFileSync(path.join(root, "quote-print-document.tsx"), "utf8");
-  assert.match(document, /<QuotePrintRow /);
+  assert.match(document, /<QuotePrintRow\s+key=\{[^}]+\}\s+row=\{row\}/);
   const badge = fs.readFileSync(path.join(root, "row-number-badge.tsx"), "utf8");
   assert.ok(badge.includes("rounded-[50%_50%_50%_0]"));
   assert.ok(badge.includes('dir="ltr"'));
@@ -123,16 +123,21 @@ test("screen and print share the same three-round-corner badge", () => {
 });
 
 
-test("print rows keep units inline without clipping long product names", () => {
+test("print rows keep units inline and names on one line", () => {
   const root = path.resolve(__dirname, "../components/price-manager");
   const row = fs.readFileSync(path.join(root, "quote-print-row.tsx"), "utf8");
   const document = fs.readFileSync(path.join(root, "quote-print-document.tsx"), "utf8");
   assert.match(row, /inline-flex items-baseline justify-center gap-1 whitespace-nowrap/);
   assert.match(row, /min-h-\[26px\]/);
   assert.match(row, /align-middle/);
-  assert.match(row, /break-words leading-\[14px\]/);
-  assert.doesNotMatch(row, /overflow-hidden|truncate|line-clamp|py-2|leading-5/);
+  // A product name is one line: it shrinks its own font instead of wrapping or clipping.
+  assert.match(row, /<FitOneLine text=\{displayName\} \/>/);
+  assert.match(row, /whitespace-nowrap/);
+  assert.doesNotMatch(row, /break-words|truncate|line-clamp|text-ellipsis|leading-5/);
   assert.ok(document.includes("[display:table-header-group]"));
   assert.ok(row.includes("[page-break-inside:avoid]"));
   assert.ok(row.includes("{product.unit}"), "Keep units as meaningful data");
+  const fit = fs.readFileSync(path.join(root, "fit-one-line.tsx"), "utf8");
+  assert.match(fit, /data-quote-fit/);
+  assert.match(fit, /nextFontSize/, "The shrink steps come from the layout module");
 });

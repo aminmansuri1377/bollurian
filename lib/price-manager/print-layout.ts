@@ -1,33 +1,89 @@
 import type { QuoteRow, QuoteSection, TotalCategory } from "./types";
 
 /**
- * Geometry of one A4 sheet at 96 dpi, and the pure pagination rules that turn the
- * quote sections into sheets. Kept free of React so the PDF export uses exactly
- * the same sheet size as the preview.
+ * Geometry of one A4 sheet at 96 dpi and the pure pagination rules that turn the
+ * quote sections into sheets. No React here, so the preview, the browser print
+ * and the PDF export all use the same sheets.
+ *
+ * Every number comes from the client's design: 2380 px wide scans of a 794 px
+ * sheet, measured block by block and divided by 3.
  */
 export const QUOTE_PAGE_WIDTH = 794;
 export const QUOTE_PAGE_HEIGHT = 1123;
+/** Left and right margin of the content box (45.5 in the design). */
 export const QUOTE_PAGE_PADDING = 45;
-/** Width of the table inside a sheet: the same width it is measured at. */
 export const QUOTE_CONTENT_WIDTH = QUOTE_PAGE_WIDTH - QUOTE_PAGE_PADDING * 2;
-/** Height available between the top and bottom margins of a sheet. */
-export const QUOTE_CONTENT_HEIGHT = QUOTE_PAGE_HEIGHT - QUOTE_PAGE_PADDING * 2;
-/** Slack for rounding and the table's outer row spacing: never overflow a sheet. */
-const PAGE_BUDGET = QUOTE_CONTENT_HEIGHT - 12;
-/** `mb-5` under the page header. */
-export const HEADER_GAP = 20;
-/** `mt-4` above the totals / signature / logo block. */
-export const FOOTER_GAP = 16;
-/** Fallback height of a product row that was not measured. */
-const DEFAULT_ROW_HEIGHT = 34;
-/**
- * Air between two products. Every sheet gets the widest spacing its own content
- * allows, between these bounds, so no sheet ends in a band of white space.
- */
-export const MIN_ROW_GAP = 6;
-export const MAX_ROW_GAP = 26;
-/** The horizontal `5px` half of `border-spacing`. */
-export const ROW_GAP_X = 5;
+
+/** Table columns, right to left: description, quantity, unit price, total. */
+export const QUOTE_COLUMNS = [
+  { key: "description", width: 289 },
+  { key: "quantity", width: 127 },
+  { key: "unitPrice", width: 127 },
+  { key: "total", width: 127 },
+] as const;
+export const QUOTE_COLUMN_GAP = 11;
+/** Columns plus the five column gaps (two outer ones sit outside the content box). */
+export const QUOTE_TABLE_WIDTH = 289 + 127 * 3 + QUOTE_COLUMN_GAP * 5;
+
+/* Vertical rhythm, in CSS px from the top of the sheet. */
+export const QUOTE_LOGO_TOP = 55.5;
+export const QUOTE_LOGO_WIDTH = 198;
+export const QUOTE_LOGO_HEIGHT = 66;
+/** Space between the top logo and the table head (or the info block). */
+export const QUOTE_LOGO_GAP = 32;
+export const QUOTE_FIELDS_ROW_HEIGHT = 36.5;
+export const QUOTE_FIELDS_ROW_GAP = 17;
+export const QUOTE_FIELDS_COLUMN_GAP = 11;
+/** The info block mirrors the table columns: 289 wide on the right, 403 on the left. */
+export const QUOTE_FIELDS_RIGHT_WIDTH = 289;
+export const QUOTE_FIELDS_LEFT_WIDTH =
+  QUOTE_CONTENT_WIDTH - QUOTE_FIELDS_RIGHT_WIDTH - QUOTE_FIELDS_COLUMN_GAP;
+export const QUOTE_FIELDS_LABEL_WIDTH = 126;
+export const QUOTE_FIELDS_HEIGHT = QUOTE_FIELDS_ROW_HEIGHT * 2 + QUOTE_FIELDS_ROW_GAP;
+/** Space between the info block and the table head. */
+export const QUOTE_FIELDS_GAP = 17;
+export const QUOTE_HEAD_HEIGHT = 36.5;
+/** Space between the table head and the section title bar. */
+export const QUOTE_HEAD_GAP = 11;
+export const QUOTE_TITLE_HEIGHT = 36.5;
+/** Extra air under the section title bar, on top of the row gap. */
+export const QUOTE_TITLE_AIR = 10.4;
+export const QUOTE_ROW_HEIGHT = 34.7;
+export const QUOTE_ROW_GAP = 10.6;
+export const QUOTE_ROW_PITCH = QUOTE_ROW_HEIGHT + QUOTE_ROW_GAP;
+/** A long section may compress its rows to keep them on two sheets. */
+export const QUOTE_ROW_MIN_HEIGHT = 28;
+export const QUOTE_ROW_MIN_GAP = 5;
+/** Smallest step of that compression, in px. */
+export const QUOTE_COMPRESSION_STEP = 0.25;
+export const QUOTE_SUBTOTAL_HEIGHT = 35;
+/** A full page ends here; the sheet itself is 1123 px tall. */
+export const QUOTE_CONTENT_BOTTOM = 1064;
+
+/* Totals block: pills + grand total. */
+export const QUOTE_TOTALS_GAP = 64;
+export const QUOTE_TOTALS_MIN_GAP = 24;
+export const QUOTE_PILL_HEIGHT = 36;
+export const QUOTE_PILL_GAP = 6;
+export const QUOTE_GRAND_HEIGHT = 50;
+export const QUOTE_GRAND_GAP = 11;
+export const QUOTE_TOTALS_HEIGHT = QUOTE_PILL_HEIGHT + QUOTE_GRAND_GAP + QUOTE_GRAND_HEIGHT;
+
+/* Bottom logo and the fading rule under it: anchored to the page bottom. */
+export const QUOTE_BOTTOM_LOGO_TOP = 979;
+export const QUOTE_BOTTOM_LOGO_WIDTH = 169;
+export const QUOTE_BOTTOM_LOGO_HEIGHT = 66;
+export const QUOTE_BOTTOM_LOGO_MIN_SCALE = 0.5;
+/** Air between the last block and the bottom logo. */
+export const QUOTE_BOTTOM_LOGO_CLEARANCE = 12;
+export const QUOTE_BOTTOM_LOGO_BOTTOM = QUOTE_BOTTOM_LOGO_TOP + QUOTE_BOTTOM_LOGO_HEIGHT;
+export const QUOTE_RULE_TOP = 1051;
+export const QUOTE_RULE_WIDTH = 531;
+export const QUOTE_SIGNATURE_GAP = 18;
+export const QUOTE_SIGNATURE_HEIGHT = 20;
+
+/** The starting pill row: mechanic, rail, startup (right to left). */
+const PILL_ORDER: TotalCategory[] = ["mechanic", "rail", "startup"];
 
 /** Rows of one section that share a sheet; a section longer than a sheet is split. */
 export interface QuotePageChunk {
@@ -36,288 +92,471 @@ export interface QuotePageChunk {
   rows: QuoteRow[];
   /** Row number of the first row of this chunk (numbering continues across pages). */
   firstRowNumber: number;
-  /** The section title appears once, on the first chunk only. */
+  /** The section title bar: repeated on every page of its section. */
   showTitle: boolean;
   subtotal: number;
   /** The subtotal stays with the last row of the section. */
   showSubtotal: boolean;
+  /** Height of one row of this chunk; the design height unless it is compressed. */
+  rowHeight: number;
+  /** Space between the rows of this chunk (the table's border-spacing). */
+  rowGap: number;
 }
 
 export interface QuotePagePlan {
   chunks: QuotePageChunk[];
-  /** Totals, signatures and logo: the end of the document. */
-  showFooter: boolean;
-  /** Whether this sheet carries the page header (logo + metadata). */
-  showHeader: boolean;
-  /** Maximum spacing between this sheet's product rows (MIN_ROW_GAP is always the floor). */
-  maxRowGap: number;
-  /** Spacing between this sheet's product rows. */
-  rowGap: number;
+  /** Page 1: the customer line and the four-field info block. */
+  showFields: boolean;
+  /** Bottom logo + fading rule. */
+  showLogo: boolean;
+  /** 1 = full size; smaller when the logo must give room to the totals. */
+  logoScale: number;
+  /** Pills + grand total. */
+  showTotals: boolean;
+  showSignature: boolean;
+  /** Space between the last subtotal (or row) and the totals block. */
+  totalsGap: number;
 }
 
-/** Row heights measured on screen; the sheet that renders them is measured too. */
+/** Row heights measured on screen, plus a measured row gap. Text never wraps now. */
 export interface QuoteLayoutMetrics {
-  header: number;
-  head: number;
-  title: number;
-  subtotal: number;
-  footer: number;
   rows: Map<string, number>;
+  /** Measured vertical row spacing; the sheet's border-spacing can round differently. */
+  rowGap?: number;
 }
 
-const rowHeight = (row: QuoteRow, metrics: QuoteLayoutMetrics) =>
-  metrics.rows.get(row.product.id) ?? DEFAULT_ROW_HEIGHT;
+const gapOf = (metrics: QuoteLayoutMetrics): number => metrics.rowGap ?? QUOTE_ROW_GAP;
 
-/** Everything on a sheet above the table: header, its gap, and the table head. */
-const sheetBase = (metrics: QuoteLayoutMetrics) =>
-  metrics.header + HEADER_GAP + MIN_ROW_GAP + metrics.head + MIN_ROW_GAP;
+/** Where the table head starts, and where its first product row starts. */
+export function quoteHeadTop(withFields: boolean): number {
+  return (
+    QUOTE_LOGO_TOP +
+    QUOTE_LOGO_HEIGHT +
+    QUOTE_LOGO_GAP +
+    (withFields ? QUOTE_FIELDS_HEIGHT + QUOTE_FIELDS_GAP : 0)
+  );
+}
+
+export function quoteRowsTop(withFields: boolean): number {
+  return (
+    quoteHeadTop(withFields) +
+    QUOTE_HEAD_HEIGHT +
+    QUOTE_HEAD_GAP +
+    QUOTE_TITLE_HEIGHT +
+    QUOTE_TITLE_AIR +
+    QUOTE_ROW_GAP
+  );
+}
+
+/** Where the totals block starts on a sheet that holds no rows. */
+export const QUOTE_ROWS_GAP_UNDER_TITLE =
+  quoteRowsTop(false) - (QUOTE_LOGO_TOP + QUOTE_LOGO_HEIGHT + QUOTE_LOGO_GAP);
+
+/** Sections that the pills show, right to left: mechanic, rail, startup. */
+export function getTotalPills(sections: QuoteSection[]): QuoteSection[] {
+  return PILL_ORDER.flatMap((category) => sections.filter((section) => section.category === category));
+}
+
+/*
+ * One-line product names: a name that does not fit its pill shrinks its own font,
+ * never the column, and never wraps. The margin keeps a hair of room for the PDF
+ * render, which can measure the same text a little wider than the screen does.
+ */
+export const QUOTE_FIT_STEP = 0.25;
+export const QUOTE_FIT_SAFETY = 0.04;
+export const QUOTE_NAME_MIN_FONT = 9;
+
+/** Does `textWidth` fit `available` with the safety margin? */
+export function fitsOneLine(
+  textWidth: number,
+  available: number,
+  safety: number = QUOTE_FIT_SAFETY,
+): boolean {
+  return available > 0 && textWidth <= available * (1 - safety);
+}
+
+/** The next smaller font size to try, or null when the name already fits. */
+export function nextFontSize(
+  textWidth: number,
+  available: number,
+  current: number,
+  min: number = QUOTE_NAME_MIN_FONT,
+  step: number = QUOTE_FIT_STEP,
+  safety: number = QUOTE_FIT_SAFETY,
+): number | null {
+  if (fitsOneLine(textWidth, available, safety) || current <= min) return null;
+  return divider(Math.max(min, current - step));
+}
+
+/** One section on a sheet: its rows' heights and the gap between them. */
+interface SectionBox {
+  heights: number[];
+  rowHeight: number;
+  gap: number;
+}
+
+const divider = (value: number): number => Math.round(value * 100) / 100;
 
 /**
- * How many product rows fit on the first sheet of a section, at the tightest
- * spacing, including the section title and (when it is the last row) the subtotal.
+ * Metrics of one section. Mechanic and rail keep the measured design numbers; the
+ * startup section may be compressed by `step` px so it never needs more than two sheets.
  */
-function firstSheetRows(section: QuoteSection, metrics: QuoteLayoutMetrics): number {
-  const total = section.rows.length;
-  const available = PAGE_BUDGET - sheetBase(metrics) - metrics.title - MIN_ROW_GAP;
-  let height = 0;
-  let end = 0;
-
-  while (end < total) {
-    const isLast = end === total - 1;
-    const cost =
-      rowHeight(section.rows[end], metrics) +
-      MIN_ROW_GAP +
-      (isLast && section.hasSubtotal ? metrics.subtotal + MIN_ROW_GAP : 0);
-    if (end > 0 && height + cost > available) break;
-    height += cost;
-    end += 1;
+function sectionBox(
+  section: QuoteSection,
+  metrics: QuoteLayoutMetrics,
+  designGap: number,
+  step: number,
+): SectionBox {
+  if (!step || section.category !== "startup") {
+    return {
+      heights: section.rows.map((row) => Math.max(QUOTE_ROW_HEIGHT, metrics.rows.get(row.product.id) ?? QUOTE_ROW_HEIGHT)),
+      rowHeight: QUOTE_ROW_HEIGHT,
+      gap: designGap,
+    };
   }
-
-  return Math.max(1, end);
-}
-
-/** Height of one chunk on its own sheet, at the tightest spacing. */
-function chunkHeight(chunk: QuotePageChunk, metrics: QuoteLayoutMetrics): number {
-  let height = sheetBase(metrics);
-  if (chunk.showTitle) height += metrics.title + MIN_ROW_GAP;
-  for (const row of chunk.rows) height += rowHeight(row, metrics) + MIN_ROW_GAP;
-  if (chunk.showSubtotal) height += metrics.subtotal + MIN_ROW_GAP;
-  return height;
-}
-
-/**
- * Split one section over as few sheets as possible, with the rows spread evenly:
- * even rows on every sheet instead of a packed first sheet and a thin last one.
- */
-function sectionChunks(section: QuoteSection, metrics: QuoteLayoutMetrics): QuotePageChunk[] {
-  const total = section.rows.length;
-  if (!total) return [];
-
-  const chunksFrom = (sizes: number[]): QuotePageChunk[] => {
-    const chunks: QuotePageChunk[] = [];
-    let start = 0;
-    sizes.forEach((size, index) => {
-      chunks.push({
-        category: section.category,
-        label: section.label,
-        rows: section.rows.slice(start, start + size),
-        firstRowNumber: section.firstRowNumber + start,
-        showTitle: index === 0,
-        subtotal: section.subtotal,
-        showSubtotal: index === sizes.length - 1 && section.hasSubtotal,
-      });
-      start += size;
-    });
-    return chunks;
+  const rowHeight = divider(Math.max(QUOTE_ROW_MIN_HEIGHT, QUOTE_ROW_HEIGHT - step));
+  const gap = divider(Math.max(QUOTE_ROW_MIN_GAP, designGap - step));
+  return {
+    heights: section.rows.map(() => rowHeight),
+    rowHeight,
+    gap,
   };
-
-  const perSheet = firstSheetRows(section, metrics);
-  const sheetCount = Math.ceil(total / perSheet);
-
-  // Evenly spread rows over the sheets the section needs.
-  const even = Math.ceil(total / sheetCount);
-  const sizes = Array.from({ length: sheetCount }, (_, index) =>
-    Math.min(even, total - index * even),
-  ).filter((size) => size > 0);
-  const evenChunks = chunksFrom(sizes);
-  if (evenChunks.every((chunk) => chunkHeight(chunk, metrics) <= PAGE_BUDGET)) {
-    return evenChunks;
-  }
-
-  // A row too tall for the even split: keep the packed sheets instead.
-  const packed: QuotePageChunk[] = [];
-  let index = 0;
-  while (index < total) {
-    let end = index;
-    let height = 0;
-    const first = index === 0;
-    const available = PAGE_BUDGET - sheetBase(metrics) - (first ? metrics.title + MIN_ROW_GAP : 0);
-    while (end < total) {
-      const isLast = end === total - 1;
-      const cost =
-        rowHeight(section.rows[end], metrics) +
-        MIN_ROW_GAP +
-        (isLast && section.hasSubtotal ? metrics.subtotal + MIN_ROW_GAP : 0);
-      if (end > index && height + cost > available) break;
-      height += cost;
-      end += 1;
-    }
-    packed.push({
-      category: section.category,
-      label: section.label,
-      rows: section.rows.slice(index, end),
-      firstRowNumber: section.firstRowNumber + index,
-      showTitle: index === 0,
-      subtotal: section.subtotal,
-      showSubtotal: end === total && section.hasSubtotal,
-    });
-    index = end;
-  }
-
-  return packed;
 }
 
-/** Fixed content height of a sheet, and the number of gaps that fill the rest. */
-function shareGaps(plan: QuotePagePlan, metrics: QuoteLayoutMetrics): { fixed: number; gaps: number } {
-  // The header only occupies space when this sheet actually renders it.
-  let fixed = plan.showHeader
-    ? metrics.header + HEADER_GAP + MIN_ROW_GAP + metrics.head + MIN_ROW_GAP
-    : MIN_ROW_GAP + metrics.head + MIN_ROW_GAP;
-  let gaps = 2; // The table head's own top and bottom spacing.
-  for (const chunk of plan.chunks) {
-    if (chunk.showTitle) {
-      fixed += metrics.title;
-      gaps += 1;
-    }
-    for (const row of chunk.rows) {
-      fixed += rowHeight(row, metrics);
-      gaps += 1;
-    }
-    if (chunk.showSubtotal) {
-      fixed += metrics.subtotal;
-      gaps += 1;
-    }
-  }
-  if (plan.showFooter) fixed += FOOTER_GAP + metrics.footer;
-  return { fixed, gaps };
+/** A single row with no subtotal (the all-steel cabin) never starts a new sheet. */
+const TRAILER_ROWS = 3;
+
+interface Draft {
+  chunks: QuotePageChunk[];
+  showFields: boolean;
+  rows: number;
+  /** y of the next product row. */
+  next: number;
+  /** Bottom y of the last placed block (row or subtotal). */
+  bottom: number;
 }
 
-/** The widest row spacing that still keeps this sheet's content on the sheet. */
-function fittedRowGap(plan: QuotePagePlan, metrics: QuoteLayoutMetrics): number {
-  if (!plan.chunks.length) return MIN_ROW_GAP;
-  const { fixed, gaps } = shareGaps(plan, metrics);
-  if (gaps <= 0) return MIN_ROW_GAP;
-  const gap = Math.floor((PAGE_BUDGET - fixed) / gaps);
-  return Math.max(MIN_ROW_GAP, Math.min(plan.maxRowGap, gap));
+const newDraft = (showFields: boolean): Draft => ({
+  chunks: [],
+  showFields,
+  rows: 0,
+  next: quoteRowsTop(showFields),
+  bottom: quoteRowsTop(showFields),
+});
+
+/** Rows that fit between `start` and `limit`, without any trailing block. */
+function fitRows(start: number, heights: number[], limit: number, gap: number): number {
+  let y = start;
+  let count = 0;
+  for (const height of heights) {
+    if (y + height > limit) break;
+    count += 1;
+    y += height + gap;
+  }
+  return count;
+}
+
+/** Rows that fit on a sheet that also carries the section subtotal. */
+function fitRowsWithSubtotal(
+  start: number,
+  heights: number[],
+  limit: number,
+  gap: number,
+): number {
+  let y = start;
+  let best = 0;
+  for (let index = 0; index < heights.length; index += 1) {
+    const bottom = y + heights[index];
+    if (bottom + gap + QUOTE_SUBTOTAL_HEIGHT <= limit) best = index + 1;
+    if (bottom > limit) break;
+    y = bottom + gap;
+  }
+  return best;
+}
+
+/** Place `count` rows of a section on the page, and optionally its subtotal. */
+function pushChunk(
+  draft: Draft,
+  section: QuoteSection,
+  box: SectionBox,
+  start: number,
+  count: number,
+  showSubtotal: boolean,
+): void {
+  draft.chunks.push({
+    category: section.category,
+    label: section.label,
+    rows: section.rows.slice(start, start + count),
+    firstRowNumber: section.firstRowNumber + start,
+    showTitle: true,
+    subtotal: section.subtotal,
+    showSubtotal,
+    rowHeight: box.rowHeight,
+    rowGap: box.gap,
+  });
+  for (let index = start; index < start + count; index += 1) {
+    draft.bottom = draft.next + box.heights[index];
+    draft.next = draft.bottom + box.gap;
+  }
+  draft.rows += count;
+  if (showSubtotal) {
+    draft.bottom += box.gap + QUOTE_SUBTOTAL_HEIGHT;
+    draft.next = draft.bottom + box.gap + QUOTE_TITLE_HEIGHT + QUOTE_TITLE_AIR + box.gap;
+  }
+}
+
+/** Bottom of a trailer chunk: its title bar and its rows, after the page's last block. */
+function trailerBottom(draft: Draft, heights: number[], gap: number): number {
+  const start = draft.bottom + gap + QUOTE_TITLE_HEIGHT + QUOTE_TITLE_AIR + gap;
+  let y = start;
+  let bottom = start;
+  for (const height of heights) {
+    bottom = y + height;
+    y = bottom + gap;
+  }
+  return bottom;
+}
+
+/** Start the next chunk on a page that already holds content without a subtotal. */
+const beginChunk = (draft: Draft, gap: number): void => {
+  draft.next += QUOTE_TITLE_HEIGHT + QUOTE_TITLE_AIR + gap;
+};
+
+interface Pagination {
+  pages: QuotePagePlan[];
+  drafts: Draft[];
+}
+
+interface Rules {
+  designGap: number;
+  hasTotals: boolean;
+  totalsWithLogo: boolean;
+  lastLimit: number;
+}
+
+/** Split the sections into sheets with the given startup compression step. */
+function paginate(
+  sections: QuoteSection[],
+  metrics: QuoteLayoutMetrics,
+  rules: Rules,
+  step: number,
+): Pagination {
+  const drafts: Draft[] = [];
+  let draft = newDraft(true);
+
+  for (let index = 0; index < sections.length; index += 1) {
+    const section = sections[index];
+    const box = sectionBox(section, metrics, rules.designGap, step);
+    const isLastSection = index === sections.length - 1;
+    // The sheet that closes a section keeps the bottom logo; the last section leaves
+    // room for the totals instead. Only the rows of that closing sheet see the limit.
+    const limit = isLastSection
+      ? rules.lastLimit
+      : Math.min(QUOTE_CONTENT_BOTTOM, QUOTE_BOTTOM_LOGO_TOP - QUOTE_BOTTOM_LOGO_CLEARANCE);
+    const trailer = !section.hasSubtotal && section.rows.length <= TRAILER_ROWS;
+
+    // A small section without a subtotal continues the open page when it fits there.
+    if (draft.chunks.length > 0) {
+      if (trailer && trailerBottom(draft, box.heights, box.gap) <= limit) {
+        beginChunk(draft, box.gap);
+        pushChunk(draft, section, box, 0, box.heights.length, false);
+        continue;
+      }
+      drafts.push(draft);
+      draft = newDraft(false);
+    }
+
+    let offset = 0;
+    while (offset < section.rows.length) {
+      const rest = box.heights.slice(offset);
+      const remaining = section.rows.length - offset;
+      // Pages are filled from the top: rows are packed, never spread to even out.
+      const plain = fitRows(draft.next, rest, QUOTE_CONTENT_BOTTOM, box.gap);
+      const withTail = section.hasSubtotal
+        ? fitRowsWithSubtotal(draft.next, rest, limit, box.gap)
+        : fitRows(draft.next, rest, limit, box.gap);
+
+      if (remaining <= withTail) {
+        pushChunk(draft, section, box, offset, remaining, section.hasSubtotal);
+        offset += remaining;
+      } else {
+        const count = Math.max(1, Math.min(remaining - 1, Math.max(plain, 1)));
+        pushChunk(draft, section, box, offset, count, false);
+        offset += count;
+      }
+
+      if (offset < section.rows.length) {
+        drafts.push(draft);
+        draft = newDraft(false);
+      }
+    }
+  }
+
+  // The last page is still open: close it.
+  drafts.push(draft);
+
+  const pages: QuotePagePlan[] = drafts.map((page) => ({
+    chunks: page.chunks,
+    showFields: page.showFields,
+    showLogo: false,
+    logoScale: 1,
+    showTotals: false,
+    showSignature: false,
+    totalsGap: QUOTE_TOTALS_GAP,
+  }));
+
+  return { pages, drafts };
+}
+
+const pagesOfCategory = (pagination: Pagination, category: TotalCategory): number =>
+  pagination.drafts.filter((draft) => draft.chunks.some((chunk) => chunk.category === category))
+    .length;
+
+/** The compression step to use for the startup section, and the sheets it produced. */
+interface StartupFit {
+  step: number;
+  pagination: Pagination;
 }
 
 /**
- * One sheet per section: mechanic alone on sheet 1, startup on the next sheet(s),
- * rail after it, and the totals at the end. A section that is taller than a sheet
- * continues on a new sheet, repeating only the table head, and its subtotal stays
- * next to its last row. Every sheet carries the header, and its products are
- * spaced out as far as the sheet allows.
+ * The startup section must stay on at most two sheets, in every package and for
+ * every stop count. Rows are first packed at the design spacing; when that needs a
+ * third sheet, one row height and one gap (smaller by the same step) are used on
+ * both sheets, down to 28 px rows and a 5 px gap. Least compression wins.
+ */
+function fitStartup(
+  sections: QuoteSection[],
+  metrics: QuoteLayoutMetrics,
+  rules: Rules,
+): StartupFit {
+  const design = paginate(sections, metrics, rules, 0);
+  const needsStartup = sections.some(
+    (section) => section.category === "startup" && section.rows.length > 0,
+  );
+  if (!needsStartup || pagesOfCategory(design, "startup") <= 2) {
+    return { step: 0, pagination: design };
+  }
+
+  let best: StartupFit = { step: 0, pagination: design };
+  const maxStep = QUOTE_ROW_HEIGHT - QUOTE_ROW_MIN_HEIGHT;
+  for (let step = QUOTE_COMPRESSION_STEP; step <= maxStep + 1e-9; step += QUOTE_COMPRESSION_STEP) {
+    const pagination = paginate(sections, metrics, rules, divider(step));
+    best = { step: divider(step), pagination };
+    if (pagesOfCategory(pagination, "startup") <= 2) break;
+  }
+  return best;
+}
+
+/**
+ * Split the sections into A4 sheets.
+ *
+ * - One section starts on a new sheet, and its title bar repeats on every sheet
+ *   of that section. Rows are packed from the top, never stretched.
+ * - Pages before the totals keep the bottom logo when the content ends above it.
+ * - `mechanic + startup + rail` (or any quote with a rail section): the totals go
+ *   on the last sheet, under the last subtotal, with no bottom logo there.
+ * - `mechanic + startup`: the totals and the bottom logo share the last sheet; the
+ *   logo shrinks down to 50%, then the totals move closer, then a sheet is added.
+ * - One section alone: the subtotal is the only total, and the last sheet carries
+ *   the bottom logo when its content fits.
  */
 export function computeQuotePages(
   sections: QuoteSection[],
   metrics: QuoteLayoutMetrics,
 ): QuotePagePlan[] {
-  const pages: QuotePagePlan[] = [];
+  const hasTotals = sections.length > 1;
+  const hasRail = sections.some((section) => section.category === "rail");
+  /** The logo shares the totals sheet only for the mechanic + startup packages. */
+  const totalsWithLogo = hasTotals && !hasRail;
+  const logoLimit =
+    QUOTE_BOTTOM_LOGO_BOTTOM -
+    QUOTE_BOTTOM_LOGO_CLEARANCE -
+    QUOTE_BOTTOM_LOGO_HEIGHT * QUOTE_BOTTOM_LOGO_MIN_SCALE;
+  const totalsReserve = hasTotals
+    ? (totalsWithLogo ? QUOTE_TOTALS_MIN_GAP : QUOTE_TOTALS_GAP) + QUOTE_TOTALS_HEIGHT
+    : 0;
+  /** Room the last sheet must leave for the totals (and for a 50% logo). */
+  const lastLimit = hasTotals
+    ? Math.min(QUOTE_CONTENT_BOTTOM - totalsReserve, totalsWithLogo ? logoLimit - totalsReserve : Infinity)
+    : QUOTE_CONTENT_BOTTOM;
 
-  for (const section of sections) {
-    for (const chunk of sectionChunks(section, metrics)) {
-      pages.push({ chunks: [chunk], showFooter: false, showHeader: true, maxRowGap: MAX_ROW_GAP, rowGap: MIN_ROW_GAP });
-    }
-  }
-
-  if (!pages.length) {
-    pages.push({ chunks: [], showFooter: true, showHeader: true, maxRowGap: MAX_ROW_GAP, rowGap: MIN_ROW_GAP });
-  }
-
-  // Single mechanic package: keep the rows tight (no filler gap) so the grand total lands on the same sheet.
-  if (sections.length === 1 && sections[0].category === "mechanic") {
-    for (const page of pages) page.maxRowGap = MIN_ROW_GAP;
-  }
-  // Semi-auto startup packages: keep the last (startup) sheet tight so the grand total lands on it.
-  const isStartupPackage =
-    (sections.length === 1 && sections[0].category === "startup") ||
-    (sections.length === 2 && sections[0].category === "mechanic" && sections[1].category === "startup");
-  if (isStartupPackage && pages.length) {
-    pages[pages.length - 1].maxRowGap = MIN_ROW_GAP;
-  }
-
-  // Drop the header on the last sheet so the grand total fits without an extra page:
-  // - a lone startup (installation) quote;
-  // - mechanical + startup packages (mech-auto / mech-semi).
-  const isMechStartup =
-    sections.length === 2 &&
-    sections[0].category === "mechanic" &&
-    sections[1].category === "startup";
-  const isLoneStartup = sections.length === 1 && sections[0].category === "startup";
-  if (isLoneStartup || isMechStartup) {
-    pages[pages.length - 1].showHeader = false;
-  }
-
-  // The totals stay with the last section when they fit; otherwise they get a sheet.
-  const footerBudget =
-    sections.length === 1 && sections[0].category === "mechanic"
-      ? QUOTE_CONTENT_HEIGHT
-      : PAGE_BUDGET;
-  const tryAttachFooter = (target: QuotePagePlan, budget = footerBudget): boolean => {
-    const withFooter: QuotePagePlan = { ...target, showFooter: true };
-    const { fixed, gaps } = shareGaps(withFooter, metrics);
-    if (target.chunks.length === 0 || fixed + gaps * MIN_ROW_GAP <= budget) {
-      target.showFooter = true;
-      return true;
-    }
-    return false;
+  const rules: Rules = {
+    designGap: gapOf(metrics),
+    hasTotals,
+    totalsWithLogo,
+    lastLimit,
   };
+  const { pagination } = fitStartup(sections, metrics, rules);
+  const { pages, drafts } = pagination;
 
-  const last = pages[pages.length - 1];
-  // Single mechanic / startup packages: the grand total must share the last sheet.
-  if (
-    (sections.length === 1 && sections[0].category === "mechanic") ||
-    (sections.length === 1 && sections[0].category === "startup") ||
-    (sections.length === 2 && sections[0].category === "mechanic" && sections[1].category === "startup")
-  ) {
-    last.showFooter = true;
-  } else if (!tryAttachFooter(last)) {
-    // Special packages: try to free room on the last sheet by moving its leading
-    // rows onto the previous startup sheet (never across section boundaries).
-    const special =
-      (sections.length === 1 && sections[0].category === "startup") ||
-      (sections.length === 2 && sections[0].category === "mechanic" && sections[1].category === "startup");
-    if (special && pages.length >= 2) {
-      const prevPage = pages[pages.length - 2];
-      const lastPage = pages[pages.length - 1];
-      const prevChunk = prevPage.chunks[0];
-      const lastChunk = lastPage.chunks[0];
-      if (
-        prevChunk &&
-        lastChunk &&
-        prevChunk.category === "startup" &&
-        lastChunk.category === "startup"
-      ) {
-        while (lastChunk.rows.length > 1 && !tryAttachFooter(lastPage)) {
-          const moved = lastChunk.rows.shift()!;
-          prevChunk.rows.push(moved);
-          lastChunk.firstRowNumber += 1;
-          // Re-check the previous sheet still fits its own content.
-          const { fixed: pf, gaps: pg } = shareGaps(prevPage, metrics);
-          if (pf + pg * MIN_ROW_GAP > PAGE_BUDGET) {
-            // Undo the move; cannot free more room this way.
-            lastChunk.rows.unshift(moved);
-            prevChunk.rows.pop();
-            lastChunk.firstRowNumber -= 1;
-            break;
-          }
-        }
-      }
-    }
-    if (!last.showFooter && !tryAttachFooter(pages[pages.length - 1])) {
-      pages.push({ chunks: [], showFooter: true, showHeader: true, maxRowGap: MAX_ROW_GAP, rowGap: MIN_ROW_GAP });
+  const lastPage = pages[pages.length - 1];
+  const lastBottom = drafts[drafts.length - 1].bottom;
+
+  if (hasTotals) {
+    const fitTotals = (gap: number): { gap: number; scale: number } | null => {
+      const bottom = lastBottom + gap + QUOTE_TOTALS_HEIGHT;
+      const ceiling = totalsWithLogo
+        ? QUOTE_BOTTOM_LOGO_BOTTOM -
+          QUOTE_BOTTOM_LOGO_CLEARANCE -
+          QUOTE_BOTTOM_LOGO_HEIGHT * QUOTE_BOTTOM_LOGO_MIN_SCALE
+        : QUOTE_CONTENT_BOTTOM;
+      if (bottom > ceiling) return null;
+      const scale = totalsWithLogo
+        ? Math.max(
+            QUOTE_BOTTOM_LOGO_MIN_SCALE,
+            Math.min(1, (QUOTE_BOTTOM_LOGO_BOTTOM - QUOTE_BOTTOM_LOGO_CLEARANCE - bottom) / QUOTE_BOTTOM_LOGO_HEIGHT),
+          )
+        : 1;
+      return { gap, scale };
+    };
+
+    const fitted = fitTotals(QUOTE_TOTALS_GAP) ?? fitTotals(QUOTE_TOTALS_MIN_GAP);
+    if (fitted) {
+      lastPage.showTotals = true;
+      lastPage.totalsGap = fitted.gap;
+      lastPage.showLogo = totalsWithLogo;
+      lastPage.logoScale = fitted.scale;
+    } else {
+      // Last resort: the totals get their own sheet instead of moving any row.
+      pages.push({
+        chunks: [],
+        showFields: false,
+        showLogo: totalsWithLogo,
+        logoScale: 1,
+        showTotals: true,
+        showSignature: true,
+        totalsGap: QUOTE_TOTALS_GAP,
+      });
     }
   }
 
-  return pages.map((plan) => ({ ...plan, rowGap: fittedRowGap(plan, metrics) }));
+  // Every section end page keeps the bottom logo when its content ends above it.
+  const totalsPage = pages[pages.length - 1].showTotals ? pages[pages.length - 1] : null;
+  pages.forEach((page, index) => {
+    if (!page.chunks.length) return;
+    const next = pages[index + 1];
+    const endsSection =
+      !next || next.chunks[0]?.category !== page.chunks[page.chunks.length - 1].category;
+    if (!endsSection) return;
+    const bottom = drafts[index].bottom;
+    if (page === totalsPage) return;
+    if (bottom <= QUOTE_BOTTOM_LOGO_TOP - QUOTE_BOTTOM_LOGO_CLEARANCE) {
+      page.showLogo = true;
+      page.logoScale = 1;
+    }
+  });
+
+  // The signature block belongs under the totals, and never moves a designed block.
+  const totalsPagePlan = pages[pages.length - 1];
+  if (totalsPagePlan.showTotals) {
+    const bottom = totalsPagePlan === lastPage
+      ? lastBottom + totalsPagePlan.totalsGap + QUOTE_TOTALS_HEIGHT
+      : quoteRowsTop(false) + QUOTE_TOTALS_HEIGHT;
+    const logoTop = QUOTE_BOTTOM_LOGO_BOTTOM - QUOTE_BOTTOM_LOGO_HEIGHT * totalsPagePlan.logoScale;
+    const limit = totalsPagePlan.showLogo ? Math.min(QUOTE_CONTENT_BOTTOM, logoTop - 8) : QUOTE_CONTENT_BOTTOM;
+    totalsPagePlan.showSignature =
+      bottom + QUOTE_SIGNATURE_GAP + QUOTE_SIGNATURE_HEIGHT <= limit;
+  }
+
+  return pages;
 }

@@ -69,6 +69,23 @@ async function collectFontFaceCss(): Promise<string> {
   return rules.join("\n");
 }
 
+/**
+ * Properties that decide where a line may break. The clone is laid out inside an SVG
+ * image, where text can measure a hair wider than on screen; a copied `break-word`
+ * would then split a name over two lines inside a box that already fits it exactly.
+ * The inline `white-space: nowrap` of every cell still applies, so the clone never wraps.
+ */
+const BREAK_PROPERTIES = new Set([
+  "overflow-wrap",
+  "word-break",
+  "word-wrap",
+  "hyphens",
+  "line-break",
+  "text-wrap",
+  "text-wrap-mode",
+  "text-wrap-style",
+]);
+
 /** Copies the computed style of every element so the clone renders the same without any stylesheet. */
 function inlineComputedStyles(source: Element, target: Element): void {
   if (source instanceof HTMLElement || source instanceof SVGElement) {
@@ -76,6 +93,7 @@ function inlineComputedStyles(source: Element, target: Element): void {
     let css = "";
     for (let index = 0; index < computed.length; index += 1) {
       const name = computed[index];
+      if (BREAK_PROPERTIES.has(name)) continue;
       css += `${name}:${computed.getPropertyValue(name)};`;
     }
     target.setAttribute("style", css);
@@ -156,7 +174,9 @@ async function rasterizePage(element: HTMLElement, fontCss: string): Promise<Ras
     `<foreignObject x="0" y="0" width="100%" height="100%">${markup}</foreignObject></svg>`;
 
   // Fonts embedded in an SVG image are fetched lazily: render once to warm them up, then draw for real.
-  await loadSvgImage(svg);
+  // The warm-up gets its own URL, otherwise the browser shows the cached first image
+  // whose line breaks were computed before the font was ready.
+  await loadSvgImage(`${svg}<!--warm-up-->`);
   const image = await loadSvgImage(svg);
 
   const scale = Math.min(MAX_SCALE, MAX_CANVAS_SIDE / QUOTE_PAGE_HEIGHT, MAX_CANVAS_SIDE / QUOTE_PAGE_WIDTH);
