@@ -15,3 +15,38 @@
   size: A4 portrait;
   margin: 12mm;
 }
+
+/*
+ * The quote is already split into A4 sheets (794x1123px, each with its own margins).
+ * For the browser print dialog those sheets become the paper pages: the outer @page
+ * margin is zero there (the sheet draws its own) and every sheet starts a new page.
+ */
+@media print {
+  @page {
+    margin: 0;
+  }
+
+  /* The hidden measuring copy must never reach the printer. */
+  [data-quote-measure] {
+    display: none !important;
+  }
+
+  [data-quote-page-wrapper] {
+    gap: 0 !important;
+  }
+
+  [data-quote-page] {
+    width: 794px !important;
+    height: 1123px !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    overflow: hidden;
+    break-after: page;
+    page-break-after: always;
+  }
+
+  [data-quote-page]:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+}

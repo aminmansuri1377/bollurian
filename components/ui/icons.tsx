@@ -36,6 +36,29 @@ export function DownloadIcon(props: IconProps) {
   );
 }
 
+/** The four icons of the print info block: gear (motor), basket (package), lines (stops), people (capacity). */
+export function QuoteFieldIcon({ kind, ...props }: IconProps & { kind: "motor" | "package" | "stops" | "capacity" }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      {kind === "motor" && (
+        <>
+          <circle cx="12" cy="12" r="3.2" />
+          <path d="M12 3.2v2.4m0 12.8v2.4M3.2 12h2.4m12.8 0h2.4M5.8 5.8l1.7 1.7m9 9 1.7 1.7m0-12.4-1.7 1.7m-9 9-1.7 1.7" />
+        </>
+      )}
+      {kind === "package" && <path d="M4 9h16l-1.6 9.2a2 2 0 0 1-2 1.8H7.6a2 2 0 0 1-2-1.8L4 9Zm4 0 1.4-4.5h5.2L16 9M9.5 12.5v4m5-4v4" />}
+      {kind === "stops" && <path d="M4 7h16M4 12h11M4 17h6" />}
+      {kind === "capacity" && (
+        <>
+          <circle cx="8" cy="8" r="2.6" />
+          <circle cx="16.5" cy="9.5" r="2" />
+          <path d="M3.4 19v-1.4a4.6 4.6 0 0 1 9.2 0V19M14.6 19v-1.3a3.6 3.6 0 0 1 6-2.6" />
+        </>
+      )}
+    </svg>
+  );
+}
+
 export function MetaIcon({ kind, ...props }: IconProps & { kind: "motor" | "package" | "stops" | "capacity" }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>

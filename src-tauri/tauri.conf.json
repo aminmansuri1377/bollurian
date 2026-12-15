@@ -4,8 +4,8 @@
   "version": "0.2.0",
   "identifier": "ir.bollourian.elevator",
   "build": {
-    "beforeDevCommand": "npm run icons:generate && npm run dev",
-    "devUrl": "http://localhost:3000",
+    "beforeDevCommand": "npm run icons:generate && node scripts/ensure-dev-port.cjs && npm run dev -- -H 127.0.0.1 -p 3000",
+    "devUrl": "http://127.0.0.1:3000",
     "beforeBuildCommand": "npm run icons:generate && npm run build",
     "frontendDist": "../out"
   },
