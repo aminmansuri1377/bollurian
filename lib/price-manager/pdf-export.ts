@@ -73,7 +73,8 @@ async function collectFontFaceCss(): Promise<string> {
  * Properties that decide where a line may break. The clone is laid out inside an SVG
  * image, where text can measure a hair wider than on screen; a copied `break-word`
  * would then split a name over two lines inside a box that already fits it exactly.
- * The inline `white-space: nowrap` of every cell still applies, so the clone never wraps.
+ * `text-wrap-mode` is NOT skipped: it is the longhand of `white-space: nowrap`, and the
+ * SVG image has no stylesheet, so without it a name wraps and its last word is lost.
  */
 const BREAK_PROPERTIES = new Set([
   "overflow-wrap",
@@ -82,9 +83,34 @@ const BREAK_PROPERTIES = new Set([
   "hyphens",
   "line-break",
   "text-wrap",
-  "text-wrap-mode",
   "text-wrap-style",
 ]);
+
+/**
+ * Makes single-line text unbreakable and unclipped in the clone. Sizes copied from the
+ * live page are frozen to the pixel; if the SVG image measures a name a hair wider, a
+ * frozen width would wrap its last word and a frozen height with `overflow: hidden`
+ * would then hide it. Nowrap, automatic size and visible overflow make that impossible.
+ */
+function enforceSingleLine(root: HTMLElement): void {
+  root
+    .querySelectorAll<HTMLElement>(".whitespace-nowrap, [data-quote-fit], [data-quote-fit-text]")
+    .forEach((node) => {
+      node.style.setProperty("white-space", "nowrap");
+      node.style.setProperty("text-wrap-mode", "nowrap");
+    });
+  root.querySelectorAll<HTMLElement>("[data-quote-fit]").forEach((box) => {
+    box.style.setProperty("overflow", "visible");
+    box.style.setProperty("height", "auto");
+    box.style.setProperty("block-size", "auto");
+  });
+  root.querySelectorAll<HTMLElement>("[data-quote-fit-text]").forEach((text) => {
+    text.style.setProperty("width", "auto");
+    text.style.setProperty("inline-size", "auto");
+    text.style.setProperty("height", "auto");
+    text.style.setProperty("block-size", "auto");
+  });
+}
 
 /** Copies the computed style of every element so the clone renders the same without any stylesheet. */
 function inlineComputedStyles(source: Element, target: Element): void {
@@ -152,6 +178,7 @@ interface RasterPage {
 async function rasterizePage(element: HTMLElement, fontCss: string): Promise<RasterPage> {
   const clone = element.cloneNode(true) as HTMLElement;
   inlineComputedStyles(element, clone);
+  enforceSingleLine(clone);
   // The clone is laid out by the wrapper below, never by the on-screen page.
   clone.style.margin = "0";
   clone.style.width = `${QUOTE_PAGE_WIDTH}px`;

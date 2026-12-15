@@ -548,7 +548,7 @@ async function comparePdf(tab, pdfPath) {
 
 /** Row heights of the preview vs the markup the PDF exporter builds (same clone code). */
 const CLONE_CHECK = `(() => {
-  const BREAK = new Set(["overflow-wrap","word-break","word-wrap","hyphens","line-break","text-wrap","text-wrap-mode","text-wrap-style"]);
+  const BREAK = new Set(["overflow-wrap","word-break","word-wrap","hyphens","line-break","text-wrap","text-wrap-style"]);
   const pages = Array.from(document.querySelectorAll('[role="dialog"] [data-quote-page]'));
   const host = document.createElement("div");
   host.style.cssText = "position:fixed;left:-100000px;top:0;width:794px;";
