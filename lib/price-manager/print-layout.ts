@@ -63,6 +63,8 @@ export const QUOTE_CONTENT_BOTTOM = 1064;
 /* Totals block: pills + grand total. */
 export const QUOTE_TOTALS_GAP = 64;
 export const QUOTE_TOTALS_MIN_GAP = 24;
+/** The totals may come even closer to the last row when they must leave room for the bottom logo. */
+export const QUOTE_TOTALS_TIGHT_GAP = 8;
 export const QUOTE_PILL_HEIGHT = 36;
 export const QUOTE_PILL_GAP = 6;
 export const QUOTE_GRAND_HEIGHT = 50;
@@ -330,7 +332,8 @@ interface Pagination {
 interface Rules {
   designGap: number;
   hasTotals: boolean;
-  totalsWithLogo: boolean;
+  /** Room the last sheet must leave under its rows for the totals and the bottom logo. */
+  totalsReserve: number;
   lastLimit: number;
 }
 
@@ -453,10 +456,11 @@ function fitStartup(
  * - One section starts on a new sheet, and its title bar repeats on every sheet
  *   of that section. Rows are packed from the top, never stretched.
  * - Pages before the totals keep the bottom logo when the content ends above it.
- * - `mechanic + startup + rail` (or any quote with a rail section): the totals go
- *   on the last sheet, under the last subtotal, with no bottom logo there.
- * - `mechanic + startup`: the totals and the bottom logo share the last sheet; the
- *   logo shrinks down to 50%, then the totals move closer, then a sheet is added.
+ * - Any quote with totals (two sections or more, every "صفر تا صد" package included):
+ *   the totals sit under the last subtotal and the bottom logo with its fading rule
+ *   stays under them, as on every other sheet. The totals first move closer to the
+ *   last row, then the logo shrinks down to 50%, and only then is a sheet added.
+ * - `mechanic + startup` follows the same rule; its last sheet is usually roomy.
  * - One section alone: the subtotal is the only total, and the last sheet carries
  *   the bottom logo when its content fits.
  */
@@ -465,52 +469,60 @@ export function computeQuotePages(
   metrics: QuoteLayoutMetrics,
 ): QuotePagePlan[] {
   const hasTotals = sections.length > 1;
-  const hasRail = sections.some((section) => section.category === "rail");
-  /** The logo shares the totals sheet only for the mechanic + startup packages. */
-  const totalsWithLogo = hasTotals && !hasRail;
-  const logoLimit =
-    QUOTE_BOTTOM_LOGO_BOTTOM -
-    QUOTE_BOTTOM_LOGO_CLEARANCE -
-    QUOTE_BOTTOM_LOGO_HEIGHT * QUOTE_BOTTOM_LOGO_MIN_SCALE;
-  const totalsReserve = hasTotals
-    ? (totalsWithLogo ? QUOTE_TOTALS_MIN_GAP : QUOTE_TOTALS_GAP) + QUOTE_TOTALS_HEIGHT
-    : 0;
-  /** Room the last sheet must leave for the totals (and for a 50% logo). */
-  const lastLimit = hasTotals
-    ? Math.min(QUOTE_CONTENT_BOTTOM - totalsReserve, totalsWithLogo ? logoLimit - totalsReserve : Infinity)
-    : QUOTE_CONTENT_BOTTOM;
-
-  const rules: Rules = {
+  /** Every totals sheet also carries the bottom logo and its fading rule, like the other sheets. */
+  const totalsWithLogo = hasTotals;
+  /** Space the totals and the bottom logo need under the last row of the last sheet. */
+  const logoReserve = QUOTE_TOTALS_TIGHT_GAP + QUOTE_TOTALS_HEIGHT;
+  const totalsReserve = hasTotals ? QUOTE_TOTALS_MIN_GAP + QUOTE_TOTALS_HEIGHT : 0;
+  const rules = (lastLimit: number): Rules => ({
     designGap: gapOf(metrics),
     hasTotals,
-    totalsWithLogo,
+    totalsReserve,
     lastLimit,
-  };
-  const { pagination } = fitStartup(sections, metrics, rules);
-  const { pages, drafts } = pagination;
+  });
+  const paginateWith = (lastLimit: number): Pagination =>
+    fitStartup(sections, metrics, rules(lastLimit)).pagination;
 
-  const lastPage = pages[pages.length - 1];
-  const lastBottom = drafts[drafts.length - 1].bottom;
+  // The roomy last sheet first; when the totals and the logo do not fit under its
+  // rows, the last sheet leaves more room (one or two rows move to a new sheet).
+  const roomyLimit = hasTotals ? QUOTE_CONTENT_BOTTOM - totalsReserve : QUOTE_CONTENT_BOTTOM;
+  let { pages, drafts } = paginateWith(roomyLimit);
+  let lastPage = pages[pages.length - 1];
+  let lastBottom = drafts[drafts.length - 1].bottom;
+
+  /** The floor the totals must never cross: the top of the smallest allowed bottom logo. */
+  const logoFloor = QUOTE_BOTTOM_LOGO_BOTTOM - QUOTE_BOTTOM_LOGO_CLEARANCE - QUOTE_BOTTOM_LOGO_HEIGHT * QUOTE_BOTTOM_LOGO_MIN_SCALE;
+  const totalsBottom = (gap: number) => lastBottom + gap + QUOTE_TOTALS_HEIGHT;
+  const withLogoRoom = (gap: number) => totalsBottom(gap) <= logoFloor;
+
+  if (hasTotals && !withLogoRoom(QUOTE_TOTALS_TIGHT_GAP)) {
+    // Not enough room under the rows: the last sheet keeps one (or two) more rows for a new
+    // sheet, so the totals and a 50 % logo fit above the fading rule.
+    for (let spare = 0; spare < 4 && !withLogoRoom(QUOTE_TOTALS_TIGHT_GAP); spare += 1) {
+      const moved = paginateWith(logoFloor - logoReserve - spare * QUOTE_ROW_PITCH);
+      const movedBottom = moved.drafts[moved.drafts.length - 1].bottom;
+      // Only a sheet that actually lost rows is worth keeping.
+      if (movedBottom >= lastBottom - 0.5) break;
+      pages = moved.pages;
+      drafts = moved.drafts;
+      lastPage = pages[pages.length - 1];
+      lastBottom = movedBottom;
+    }
+  }
 
   if (hasTotals) {
     const fitTotals = (gap: number): { gap: number; scale: number } | null => {
-      const bottom = lastBottom + gap + QUOTE_TOTALS_HEIGHT;
-      const ceiling = totalsWithLogo
-        ? QUOTE_BOTTOM_LOGO_BOTTOM -
-          QUOTE_BOTTOM_LOGO_CLEARANCE -
-          QUOTE_BOTTOM_LOGO_HEIGHT * QUOTE_BOTTOM_LOGO_MIN_SCALE
-        : QUOTE_CONTENT_BOTTOM;
-      if (bottom > ceiling) return null;
-      const scale = totalsWithLogo
-        ? Math.max(
-            QUOTE_BOTTOM_LOGO_MIN_SCALE,
-            Math.min(1, (QUOTE_BOTTOM_LOGO_BOTTOM - QUOTE_BOTTOM_LOGO_CLEARANCE - bottom) / QUOTE_BOTTOM_LOGO_HEIGHT),
-          )
-        : 1;
+      const bottom = totalsBottom(gap);
+      if (bottom > logoFloor) return null;
+      const scale = Math.max(QUOTE_BOTTOM_LOGO_MIN_SCALE, Math.min(1, (logoFloor - bottom) / QUOTE_BOTTOM_LOGO_HEIGHT + QUOTE_BOTTOM_LOGO_MIN_SCALE));
       return { gap, scale };
     };
 
-    const fitted = fitTotals(QUOTE_TOTALS_GAP) ?? fitTotals(QUOTE_TOTALS_MIN_GAP);
+    // The designed gap first; then closer, down to the tight gap, before the logo shrinks.
+    const fitted =
+      fitTotals(QUOTE_TOTALS_GAP) ??
+      fitTotals(QUOTE_TOTALS_MIN_GAP) ??
+      fitTotals(QUOTE_TOTALS_TIGHT_GAP);
     if (fitted) {
       lastPage.showTotals = true;
       lastPage.totalsGap = fitted.gap;
@@ -524,7 +536,7 @@ export function computeQuotePages(
         showLogo: totalsWithLogo,
         logoScale: 1,
         showTotals: true,
-        showSignature: true,
+        showSignature: false,
         totalsGap: QUOTE_TOTALS_GAP,
       });
     }

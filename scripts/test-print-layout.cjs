@@ -145,8 +145,9 @@ test("class 1 (mechanic + startup + rail): the totals stay on the rail sheet", (
 
   const last = pages[pages.length - 1];
   assert.equal(last.showTotals, true, "pills and the grand total end the document");
-  assert.equal(last.showLogo, false, "the totals sheet has no bottom logo");
-  assert.equal(last.showSignature, true);
+  assert.equal(last.showLogo, true, "the totals sheet keeps the bottom logo and its fading rule, like every other sheet");
+  assert.ok(last.logoScale < 1, "the logo shrinks so the totals stay above the fading rule");
+  assert.equal(last.showSignature, false, "the totals leave no room for the signature line above the logo");
   assert.deepEqual(
     layout.getTotalPills(fullAuto()).map((item) => item.category),
     ["mechanic", "rail", "startup"],
@@ -208,10 +209,9 @@ test("class 2: mechanic + startup keeps the totals and the logo on the last shee
 });
 
 test("class 2: a full last sheet shrinks the bottom logo, never the rows", () => {
-  const pages = pagesFor([section("mechanic", "مکانیک", 1, 1), section("startup", "راه‌اندازی", 12, 2)]);
-  assert.equal(pages.length, 2);
-  const last = pages[1];
-  assert.equal(last.chunks[0].rows.length, 12);
+  // A 13-row startup section leaves little room under the totals.
+  const pages = pagesFor([section("mechanic", "مکانیک", 1, 1), section("startup", "راه‌اندازی", 13, 2)]);
+  const last = pages[pages.length - 1];
   assert.equal(last.showTotals, true);
   assert.equal(last.showLogo, true);
   assert.ok(last.logoScale < 1, "the logo scales down to give the totals room");

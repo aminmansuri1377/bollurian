@@ -89,7 +89,18 @@ async function run() {
   }
 
   // 2. Package membership: the newest client lists (17784 / 19381) fix the row set AND the exact row order.
+  //    The row order was revised after those files: the requested layout prints the motor, the controller
+  //    and the two doors BEFORE the startup rows, so every invoice row list is compared in that order.
   const retired = new Set(membership.retired);
+  /** motor, controller, landing door, cabin door: at the end of the old lists, now before the startup rows. */
+  const LEADING_ORDER = ["P-MOTOR-6.1", "P-MOTOR-7.3", "P-CONTROL-7.5", "P-CONTROL-11", "P-LANDING-DOOR", "R020"];
+  const LEADING_BLOCK = new Set(LEADING_ORDER);
+  const MECHANIC_ROWS = membership.mechanic.length;
+  const reviseOrder = (ids) => {
+    const rest = ids.filter((id) => !LEADING_BLOCK.has(id));
+    const leading = LEADING_ORDER.filter((id) => ids.includes(id));
+    return [...rest.slice(0, MECHANIC_ROWS), ...leading, ...rest.slice(MECHANIC_ROWS)];
+  };
   // Older invoices are evidence of the family sets only: P-SEMI-CAM is retired, and the client wants the all-steel cabin last in EVERY package.
   // The all-steel cabin closes only the four packages that contain the startup list (client message 1405/08/12).
   const CABIN_PACKS = new Set(["mech-auto", "mech-semi", "full-auto", "full-semi"]);
@@ -107,15 +118,17 @@ async function run() {
       if (isBrandSelectable(byId.get(row.productId))) continue; // brand-dependent names (base name + chosen brand)
       equal(byId.get(row.productId).name, row.printedName, `Invoice ${number}/${row.row}: catalog name is the printed name`);
     }
-    equal(getPackageProductIds(invoice.packageId, config()), adapt(invoice.rows.map((r) => r.productId), "4-6", invoice.packageId), `Invoice ${number}: exact row order`);
+    equal(getPackageProductIds(invoice.packageId, config()), adapt(reviseOrder(invoice.rows.map((r) => r.productId)), "4-6", invoice.packageId), `Invoice ${number}: exact row order`);
   }
   for (const id of retired) equal(byId.has(id), false, `${id}: retired product is not in the catalog`);
   const fullAuto = invoices.find((i) => i.invoiceNumber === "17784");
   equal(getPackageProductIds("rail", config()), fullAuto.rows.slice(48, -1).map((r) => r.productId), "Rail-only is the rail block of the full-auto list (no cabin)");
   const semiIds = getPackageProductIds("semi", config());
-  equal(semiIds.indexOf("P-MOTOR-6.1") > semiIds.indexOf("P-LANDING-DOOR") && semiIds.indexOf("P-MOTOR-6.1") < semiIds.indexOf("P-SEMI-DICTATOR"), true, "Semi: motor and controller sit between the doors and the dictator");
-  equal(semiIds.slice(2, 5), ["R030", "R031", "R032"], "Semi wiring order");
-  equal(getPackageProductIds("auto", config()).slice(2, 5), ["R031", "R032", "R030"], "Automatic wiring order");
+  // Requested layout: motor and controller come first, then the doors, then the startup rows (dictator/lock/spring included).
+  equal(semiIds.indexOf("P-MOTOR-6.1") < semiIds.indexOf("P-LANDING-DOOR") && semiIds.indexOf("P-LANDING-DOOR") < semiIds.indexOf("P-SEMI-DICTATOR"), true, "Semi: motor and controller come before the doors, and the doors before the dictator");
+  equal(semiIds.slice(0, 6), ["P-MOTOR-6.1", "P-CONTROL-7.5", "P-LANDING-DOOR", "R020", "R029", "P-EARTH-WIRE"], "Semi: motor, controller, landing door, cabin door before the startup rows");
+  equal(semiIds.slice(6, 9), ["R030", "R031", "R032"], "Semi wiring order");
+  equal(getPackageProductIds("auto", config()).slice(6, 9), ["R031", "R032", "R030"], "Automatic wiring order");
   equal(semiIds.includes("P-SEMI-CAM"), false, "No mechanical cam in the newest semi list");
   // Printed quantity of every standard row ("slot") of the 14 client lists: 5 stops (17784 / 19381) and the 14 new invoices.
   const slotName = (productId) => {
@@ -185,11 +198,15 @@ async function run() {
   }
   equal(combinations, 256, "8 packages x 8 stops (3-10) x 2 capacities x 2 drive types");
   for (const id of ["P-CABIN-DOOR", "P-DOOR-MOTOR", "P-RAIL-FASTEN"]) equal(byId.has(id), false, "Remove duplicate/invented legacy rows");
-  // Client (1405/08/19): both families use the SAME two brand-selectable door rows (cabin door, then landing door) right above the motor.
+  // Client (1405/08/19): both families use the SAME two brand-selectable door rows (cabin door, then landing door),
+  // then the motor and the controller. Requested layout: this block comes BEFORE the startup rows.
   for (const stops of SUPPORTED_STOPS) for (const pack of ["auto", "semi", "mech-auto", "mech-semi", "full-auto", "full-semi"]) {
     const ids = selectProducts(products, { ...INITIAL_SETTINGS, pack, stops }).map((p) => p.id);
-    const motor = ids.indexOf("P-MOTOR-6.1");
-    equal(ids.slice(motor - 2, motor), ["R020", "P-LANDING-DOOR"], `${pack}/${stops}: cabin door and landing door sit right above the motor`);
+    const door = ids.indexOf("R020");
+    // The block sits after the mechanic rows when the package has them, before the startup rows.
+    const mechanic = ids.indexOf("M001") === 0 ? membership.mechanic.length : 0;
+    equal(ids.slice(mechanic, mechanic + 4), ["P-MOTOR-6.1", "P-CONTROL-7.5", "P-LANDING-DOOR", "R020"], `${pack}/${stops}: motor, controller, landing door and cabin door after the mechanic rows`);
+    equal(ids.indexOf("R029") > door, true, `${pack}/${stops}: the startup rows follow the door/motor block`);
   }
   for (const id of ["R020", "P-LANDING-DOOR"]) equal([isBrandSelectable(byId.get(id)), resolveBrand(byId.get(id), undefined)], [true, "روانکار فول"], `${id}: door brand can be chosen, first brand is the default`);
   for (const id of ["P-SEMI-DOOR", "P-SEMI-CABIN-DOOR"]) equal(byId.has(id), false, `${id}: replaced by the shared door rows`);
