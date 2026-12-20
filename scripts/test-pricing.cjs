@@ -40,6 +40,8 @@ async function run() {
   const { parseNumericInput } = load("format");
   const persistence = load("persistence");
   const workbook = readJSON("tests/fixtures/workbook-reference.json");
+  /** Client request: the printed unit of these rows, where it differs from the workbook's own unit. */
+  const UNIT_OVERRIDES = { M011: "کیلو", R004: "عدد", R009: "متر", R010: "متر", R017: "عدد", R028: "عدد", R034: "عدد", R036: "عدد" };
   const invoices = readJSON("data/reference/invoices.json").invoices;
   const stopInvoices = readJSON("data/reference/stop-invoices.json").invoices;
   const membership = readJSON("data/reference/package-membership.json");
@@ -65,9 +67,12 @@ async function run() {
   for (const product of products) equal(product.price, product.rail ? railDemoPrice[product.rail.type] : DEMO_BASE_PRICE, `${product.id}: demo base price (rail parts: one distinct price per type)`);
 
   // Literal source-cell comparisons: no linear extrapolation or five-stop substitution.
+  // Client request: the printed unit of a few rows was changed, so those units are no longer
+  // the workbook's. The workbook unit stays in the fixture as evidence; the catalog holds the new one.
   for (const record of workbook.records) {
     const product = byId.get(record.id);
-    equal(product.unit, record.unit, `${record.id}: workbook unit`);
+    const expectedUnit = UNIT_OVERRIDES[record.id] ?? record.unit;
+    equal(product.unit, expectedUnit, `${record.id}: unit (workbook unit unless the client changed it)`);
     equal(product.workbookRow, record.masterRow, `${record.id}: row provenance`);
     for (const stops of WORKBOOK_STOPS) {
       const row = calculateRow(product, { ...INITIAL_SETTINGS, stops }, resolveWorkbookQuantity(product, stops));
