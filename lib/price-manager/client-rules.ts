@@ -117,6 +117,9 @@ function formatVisibleBrand(product: Product, brand: string): string {
   )
     return "روانکار";
 
+  // The client's spelling of the IRT dictator brand is I&T; keep the stored price key (…::IRT) unchanged.
+  if (product.id === "P-SEMI-DICTATOR" && brand === "IRT") return "I&T";
+
   // The 5-stop cabin-button models are explicitly one metre. Keep these labels stable even in old saved data.
   if (product.id === "R022") {
     if (brand.startsWith("مدیا")) return "مدیا 5 توقف یک متری نور قرمز";

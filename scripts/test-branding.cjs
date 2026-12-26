@@ -127,7 +127,7 @@ test("print rows keep units inline and names on one line", () => {
   const root = path.resolve(__dirname, "../components/price-manager");
   const row = fs.readFileSync(path.join(root, "quote-print-row.tsx"), "utf8");
   const document = fs.readFileSync(path.join(root, "quote-print-document.tsx"), "utf8");
-  assert.match(row, /inline-flex items-baseline justify-center gap-1 whitespace-nowrap/);
+  assert.match(row, /inline-flex items-baseline justify-center gap-2 whitespace-nowrap/);
   assert.match(row, /min-h-\[26px\]/);
   assert.match(row, /align-middle/);
   // A product name is one line: it shrinks its own font instead of wrapping or clipping.

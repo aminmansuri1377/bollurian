@@ -5,7 +5,7 @@ import { CLIENT_PRODUCTS } from "@/lib/price-manager/client-products";
 import { normalizeClientRailSelection, selectClientRailType, withClientQuoteDefaults } from "@/lib/price-manager/client-rules";
 import { buildQuote } from "@/lib/price-manager/calculations";
 import { INITIAL_SETTINGS } from "@/lib/price-manager/constants";
-import { createDemoSettings, updateNumericSetting } from "@/lib/price-manager/settings";
+import { createDemoSettings, resetSessionSettings, updateNumericSetting } from "@/lib/price-manager/settings";
 import {
   downloadBackup,
   getDatabasePath,
@@ -33,7 +33,7 @@ export function usePriceManager() {
       try {
         const saved = await loadSettings();
         if (cancelled) return;
-        setSettings({ ...saved, railTypes: normalizeClientRailSelection(saved.railTypes) });
+        setSettings({ ...resetSessionSettings(saved), railTypes: normalizeClientRailSelection(saved.railTypes) });
         setStatus("ready");
         try {
           const path = await getDatabasePath();

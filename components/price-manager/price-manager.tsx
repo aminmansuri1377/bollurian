@@ -54,7 +54,6 @@ export function PriceManager() {
             boldText={listBold}
             onRailTypeChange={manager.updateRailType}
             onBrandChange={manager.updateBrand}
-            onToggle={manager.toggleProduct}
           />
         </QuoteSheet>
       </main>

@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronIcon } from "@/components/ui/icons";
 import { isBrandSelectable } from "@/lib/price-manager/brand-rules";
 import { formatClientBrandLabel, formatClientProductName, getClientBrandOptions, getClientRailLabel } from "@/lib/price-manager/client-rules";
-import { formatNumber, formatMoney } from "@/lib/price-manager/format";
 import { getMasterPrice } from "@/lib/price-manager/master-price";
 import type { QuoteRow, QuoteSettings, RailType } from "@/lib/price-manager/types";
 import { RowNumberBadge } from "./row-number-badge";
@@ -15,12 +14,11 @@ interface ProductBrandMenuProps {
   settings: QuoteSettings;
   boldText?: boolean;
   onBrandChange: (id: string, brand: string) => void;
-  onToggle: (id: string) => void;
   /** Present only for the two rail rows: the rail type replaces the brand selector. */
   rail?: { type: RailType; choices: RailType[]; onChange: (type: RailType) => void };
 }
 
-export function ProductBrandMenu({ row, rowNumber, settings, boldText = false, onBrandChange, onToggle, rail }: ProductBrandMenuProps) {
+export function ProductBrandMenu({ row, rowNumber, settings, boldText = false, onBrandChange, rail }: ProductBrandMenuProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -73,7 +71,6 @@ export function ProductBrandMenu({ row, rowNumber, settings, boldText = false, o
               >
                 {rail.choices.map((type) => <option key={type} value={type}>{getClientRailLabel(type)}</option>)}
               </select>
-              <p className="mt-1 text-[11px] text-caption">دو ریل نمی‌توانند هم‌نوع باشند. براکت و لقمه هم‌نوع ریل انتخاب‌شده تغییر می‌کنند و قیمت هر قلم از مدیریت قیمت مادر می‌آید.</p>
             </>
           ) : isBrandSelectable(product) ? (
             <>
@@ -93,22 +90,10 @@ export function ProductBrandMenu({ row, rowNumber, settings, boldText = false, o
                   );
                 })}
               </select>
-              <p className="mt-1 text-[11px] text-caption">با تغییر برند، قیمت واحد طبق قیمت همان برند در مدیریت قیمت مادر تغییر می‌کند. برند با قیمت صفر قابل انتخاب نیست.</p>
             </>
           ) : (
-            <p className="font-medium">برند / مدل: <span className="font-light">{row.brand || "ثبت نشده"}</span></p>
+            <p className="font-medium">برند / مدل: <span className="font-light">{formatClientBrandLabel(product, row.brand) || "ثبت نشده"}</span></p>
           )}
-
-          <div className="mt-3 rounded-xl bg-lavender/25 p-3 text-[11px] leading-6">
-            <p>{row.quantitySource === "manual" ? "تعداد دستی" : row.quantitySource === "workbook" ? "تعداد اکسل" : row.quantitySource === "invoice" ? "تعداد پیش‌فاکتور" : row.quantitySource === "catalog" ? "تعداد کاتالوگ" : "تعداد نامشخص"}: <bdi>{row.quantityReference}</bdi></p>
-            <p>فرمول مبنا: تعداد × قیمت مادر</p>
-            <p dir="ltr" className="text-center tabular-nums">{row.quantity === null ? "—" : formatNumber(row.quantity)} × {formatMoney(row.unitPrice)} = {formatMoney(row.baseTotal)}</p>
-          </div>
-          {product.notes && <p className="mt-3 text-caption">{product.notes}</p>}
-          <label className="mt-4 flex cursor-pointer items-center gap-2 border-t border-outline/25 pt-3">
-            <input type="checkbox" checked={row.enabled} onChange={() => onToggle(product.id)} className="size-4 accent-brand" />
-            این محصول در پیش‌فاکتور محاسبه شود
-          </label>
         </div>
       )}
     </div>

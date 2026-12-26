@@ -84,8 +84,8 @@ export const QUOTE_RULE_WIDTH = 531;
 export const QUOTE_SIGNATURE_GAP = 18;
 export const QUOTE_SIGNATURE_HEIGHT = 20;
 
-/** The starting pill row: mechanic, rail, startup (right to left). */
-const PILL_ORDER: TotalCategory[] = ["mechanic", "rail", "startup"];
+/** The starting pill row: mechanic, startup, rail (right to left). */
+const PILL_ORDER: TotalCategory[] = ["mechanic", "startup", "rail"];
 
 /** Rows of one section that share a sheet; a section longer than a sheet is split. */
 export interface QuotePageChunk {
@@ -154,7 +154,7 @@ export function quoteRowsTop(withFields: boolean): number {
 export const QUOTE_ROWS_GAP_UNDER_TITLE =
   quoteRowsTop(false) - (QUOTE_LOGO_TOP + QUOTE_LOGO_HEIGHT + QUOTE_LOGO_GAP);
 
-/** Sections that the pills show, right to left: mechanic, rail, startup. */
+/** Sections that the pills show, right to left: mechanic, startup, rail. */
 export function getTotalPills(sections: QuoteSection[]): QuoteSection[] {
   return PILL_ORDER.flatMap((category) => sections.filter((section) => section.category === category));
 }
