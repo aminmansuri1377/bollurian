@@ -58,8 +58,7 @@ export function ProductBrandMenu({ row, rowNumber, settings, boldText = false, o
 
       {open && (
         <div id={panelId} className="absolute top-[40px] right-0 z-30 w-[360px] rounded-[18px] border border-outline bg-white p-4 text-[11px] leading-5 shadow-xl shadow-brand/15" role="group" aria-label="مشخصات و برند محصول">
-          <p className="mb-2 text-[13px] font-bold">{displayName}</p>
-          <p className="mb-3 text-caption">کد: <bdi>{product.id}</bdi> · واحد: {product.unit}</p>
+          <p className="mb-3 text-[13px] font-bold">{displayName}</p>
           {rail ? (
             <>
               <label htmlFor={`rail-type-${product.id}`} className="mb-1 block font-medium">نوع ریل</label>
