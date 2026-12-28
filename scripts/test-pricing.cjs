@@ -36,7 +36,7 @@ async function run() {
   const { RAIL_TYPES, DEFAULT_RAIL_SELECTION, normalizeRailSelection, selectRailType, getRailChoices, shouldMergeRailBolts, getRailProductIds, getRailFamily } = load("rail-rules");
   const { getQuantityOverrideKey, resolveWorkbookQuantity } = load("quantity-rules");
   const { getMasterPrice, comparePrices } = load("master-price");
-  const { parseSettings, updateNumericSetting, createDemoSettings } = load("settings");
+  const { parseSettings, updateNumericSetting, createDemoSettings, resetSessionSettings } = load("settings");
   const { parseNumericInput } = load("format");
   const persistence = load("persistence");
   const workbook = readJSON("tests/fixtures/workbook-reference.json");
@@ -278,6 +278,17 @@ async function run() {
   equal(reset.previousPrices, {}, "Reset previous price comparison");
   equal([reset.customer, reset.customerPhone], ["x", "09120000000"], "Demo reset keeps the customer name and phone");
   equal(migrated.prices.M001, 5555, "No mutation of backed-up object");
+  const session = resetSessionSettings({
+    ...migrated, pack: "full-semi", motor: "gearless", capacity: "8", stops: 9,
+    customer: "نام", customerPhone: "09120000000", quoteNumber: "Q-12",
+    brands: { "P-MOTOR-6.1": motorBrands[0] }, railTypes: ["T9", "T16"],
+    previousPrices: { M001: 4000 }, excluded: ["M001"], quantities: { M001: 7 },
+  });
+  equal([session.customer, session.customerPhone, session.quoteNumber], ["", "", ""], "Session reset clears the customer block");
+  equal([session.pack, session.motor, session.capacity, session.stops], [INITIAL_SETTINGS.pack, INITIAL_SETTINGS.motor, INITIAL_SETTINGS.capacity, INITIAL_SETTINGS.stops], "Session reset restores the four elevator filters");
+  equal(session.brands, {}, "Session reset clears the brand choices");
+  equal([session.prices, session.previousPrices, session.excluded, session.railTypes], [migrated.prices, { M001: 4000 }, ["M001"], ["T9", "T16"]], "Session reset keeps stored prices, exclusions and rail types");
+
   for (const power of [6.1, 7.3]) motorBrands.forEach((brand, index) => {
     const motor = byId.get(`P-MOTOR-${power}`);
     const selected = calculateRow(motor, { ...INITIAL_SETTINGS, brands: { [motor.id]: brand } });

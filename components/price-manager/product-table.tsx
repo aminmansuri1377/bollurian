@@ -19,7 +19,6 @@ interface ProductTableProps {
   boldText?: boolean;
   onRailTypeChange: (slot: 0 | 1, type: RailType) => void;
   onBrandChange: (id: string, brand: string) => void;
-  onToggle: (id: string) => void;
 }
 
 const columns = "grid grid-cols-[1.95fr_1.25fr_0.92fr] gap-[10px]";
@@ -37,7 +36,6 @@ export function ProductTable({
   boldText = false,
   onRailTypeChange,
   onBrandChange,
-  onToggle,
 }: ProductTableProps) {
   const sections = groupRowsByCategory(rows);
   const valueWeight = boldText ? "font-bold" : "font-light";
@@ -122,7 +120,6 @@ export function ProductTable({
                         settings={settings}
                         boldText={boldText}
                         onBrandChange={onBrandChange}
-                        onToggle={onToggle}
                         rail={
                           slot === null
                             ? undefined

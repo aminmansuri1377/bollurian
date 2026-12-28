@@ -44,6 +44,25 @@ export function parseSettings(value: unknown): QuoteSettings {
   return settings;
 }
 
+/**
+ * Session-only fields: on every app start the customer block, the elevator filters, the brand
+ * choices and the list font return to their initial state. Stored master prices, quantities,
+ * exclusions and rail types are kept exactly as loaded.
+ */
+export function resetSessionSettings(saved: QuoteSettings): QuoteSettings {
+  return {
+    ...saved,
+    customer: INITIAL_SETTINGS.customer,
+    customerPhone: INITIAL_SETTINGS.customerPhone,
+    quoteNumber: INITIAL_SETTINGS.quoteNumber,
+    motor: INITIAL_SETTINGS.motor,
+    capacity: INITIAL_SETTINGS.capacity,
+    stops: INITIAL_SETTINGS.stops,
+    pack: INITIAL_SETTINGS.pack,
+    brands: {},
+  };
+}
+
 export function updateNumericSetting(
   current: QuoteSettings,
   field: "prices" | "previousPrices" | "quantities",

@@ -150,7 +150,7 @@ test("class 1 (mechanic + startup + rail): the totals stay on the rail sheet", (
   assert.equal(last.showSignature, false, "the totals leave no room for the signature line above the logo");
   assert.deepEqual(
     layout.getTotalPills(fullAuto()).map((item) => item.category),
-    ["mechanic", "rail", "startup"],
+    ["mechanic", "startup", "rail"],
   );
 
   // The cabin row has no subtotal and shares the rail sheet.
