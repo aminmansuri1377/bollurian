@@ -43,6 +43,7 @@ export const SINGLE_BRAND_PRODUCT_IDS: ReadonlySet<string> = new Set([
   "R001", // استپ قارچی
   "R028", // نوارچسب
   "R034", // علائم استاندارد
+  "P-GL-SIGNS-DISK", "P-GL-SIGNS-MRL", // علائم استاندارد گیرلس (تک مدل)
   "R013", // لوله خرطومی پلاستیکی
   "R019", // کلید تبدیل
   "R008", // پیچ و رولپلاک
