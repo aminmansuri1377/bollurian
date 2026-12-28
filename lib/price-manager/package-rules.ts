@@ -50,10 +50,28 @@ export function hasRail(packageId: PackageId): boolean {
 
 type PackageConfig = Pick<QuoteSettings, "capacity" | "railTypes" | "stops">;
 
+/** Client list: the order of the rows inside the startup group (motor and controller share one slot). */
+const STARTUP_ROW_ORDER: readonly string[] = [
+  "P-MOTOR", "P-CONTROL", "P-LANDING-DOOR", "R020", "R029", "R002", "R016", "R017", "R003",
+  "R037", "R036", "R034", "P-EARTH-WIRE", "R031", "R030", "R009", "R010", "R011", "R023",
+  "R022", "R025", "R035", "R001", "R032", "R015", "R019", "R006", "R024", "R005", "R004",
+  "R012", "R013", "R008", "R028", "R007", "P-STARTUP-BOLT10", "P-STARTUP-BOLT8",
+];
+const STARTUP_ROW_RANK = new Map(STARTUP_ROW_ORDER.map((slot, index) => [slot, index]));
+/** Motor and controller variants share a slot; rows missing from the list (semi-only tail) keep their order at the end. */
+const startupSlot = (id: string): string =>
+  id.startsWith("P-MOTOR-") ? "P-MOTOR" : id.startsWith("P-CONTROL-") ? "P-CONTROL" : id;
+const sortStartupRows = (ids: string[]): string[] =>
+  [...ids].sort(
+    (a, b) =>
+      (STARTUP_ROW_RANK.get(startupSlot(a)) ?? STARTUP_ROW_ORDER.length) -
+      (STARTUP_ROW_RANK.get(startupSlot(b)) ?? STARTUP_ROW_ORDER.length),
+  );
+
 /**
- * Row order follows the requested quote layout:
- * mechanic, motor / controller / landing door / cabin door, remaining startup rows, rail, then the all-steel cabin.
- * The printed list of the chosen stop count decides which standard rows exist and which variant (cabin button) is used.
+ * Row order follows the client's quote layout: mechanic rows, the startup rows in
+ * `STARTUP_ROW_ORDER`, rail parts, then the all-steel cabin. The printed list of the chosen
+ * stop count decides which standard rows exist and which variant (cabin button) is used.
  */
 export function getPackageProductIds(packageId: PackageId, { capacity, railTypes, stops }: PackageConfig): string[] {
   const parts = PACKAGE_PARTS[packageId];
@@ -65,9 +83,16 @@ export function getPackageProductIds(packageId: PackageId, { capacity, railTypes
     const motorAndController = [`P-MOTOR-${requiredMotorPower(capacity)}`, `P-CONTROL-${requiredControllerPower(capacity)}`];
     const doors = parts.startup === "auto" ? membership.autoDoors : membership.semiDoors;
     const [cabinDoor, landingDoor] = doors;
-    ids.push(...motorAndController, landingDoor, cabinDoor);
-    ids.push(...membership.startupHead, ...membership.startupWiring[parts.startup], ...membership.startupTail);
-    if (parts.startup === "semi") ids.push(...membership.semiTail);
+    const startup = [
+      ...motorAndController,
+      landingDoor,
+      cabinDoor,
+      ...membership.startupHead,
+      ...membership.startupWiring[parts.startup],
+      ...membership.startupTail,
+      ...(parts.startup === "semi" ? membership.semiTail : []),
+    ];
+    ids.push(...sortStartupRows(startup));
   }
   const listed = list ? ids.filter((id) => isListed(list, id)).map((id) => resolveVariant(list, id)) : ids;
   if (parts.rail) {

@@ -368,7 +368,7 @@
     "id": "R008",
     "name": "پیچ و رولپلاک",
     "group": "startup",
-    "unit": "بسته",
+    "unit": "عدد",
     "price": 1000,
     "previous": null,
     "quantities": {
@@ -419,7 +419,7 @@
     "id": "R011",
     "name": "داکت فلزی 10",
     "group": "startup",
-    "unit": "شاخه",
+    "unit": "عدد",
     "price": 1000,
     "previous": null,
     "quantities": {
@@ -453,7 +453,7 @@
     "id": "R013",
     "name": "لوله خرطومی پلاستیکی",
     "group": "startup",
-    "unit": "حلقه",
+    "unit": "عدد",
     "price": 1000,
     "previous": null,
     "quantities": {
@@ -584,7 +584,7 @@
     "id": "R020",
     "name": "درب کابین 80 چپ دو لته",
     "group": "startup",
-    "unit": "دستگاه",
+    "unit": "عدد",
     "price": 1000,
     "previous": null,
     "quantities": {
@@ -937,7 +937,7 @@
     "id": "R031",
     "name": "سیم 0.75",
     "group": "startup",
-    "unit": "حلقه",
+    "unit": "عدد",
     "price": 1000,
     "previous": null,
     "quantities": {
@@ -1305,7 +1305,7 @@
     "id": "P-MOTOR-6.1",
     "name": "موتور 6.1 کیلووات تک‌سرعته (4 تا 6 نفر)",
     "group": "startup",
-    "unit": "دستگاه",
+    "unit": "عدد",
     "price": 1000,
     "brandPrices": {
       "بهران": 1000,
@@ -1327,7 +1327,7 @@
     "id": "P-MOTOR-7.3",
     "name": "موتور 7.3 کیلووات تک‌سرعته (8 نفر)",
     "group": "startup",
-    "unit": "دستگاه",
+    "unit": "عدد",
     "price": 1000,
     "brandPrices": {
       "بهران": 1000,
@@ -1349,7 +1349,7 @@
     "id": "P-CONTROL-7.5",
     "name": "تابلو فرمان 7.5 کیلووات (4 تا 6 نفر)",
     "group": "startup",
-    "unit": "دستگاه",
+    "unit": "عدد",
     "price": 1000,
     "previous": null,
     "quantities": {
@@ -1371,7 +1371,7 @@
     "id": "P-CONTROL-11",
     "name": "تابلو فرمان 11 کیلووات (8 نفر)",
     "group": "startup",
-    "unit": "دستگاه",
+    "unit": "عدد",
     "price": 1000,
     "previous": null,
     "quantities": {
@@ -1393,7 +1393,7 @@
     "id": "P-LANDING-DOOR",
     "name": "درب طبقه 80 چپ دو لته",
     "group": "startup",
-    "unit": "واحد",
+    "unit": "عدد",
     "price": 1000,
     "previous": null,
     "quantities": {},
