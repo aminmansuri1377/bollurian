@@ -28,7 +28,8 @@ async function run() {
     fs.writeFileSync(path.join(temp, "lib/price-manager", name.replace(/\.ts$/, ".js")), compiled.outputText);
   }
 
-  const { INITIAL_SETTINGS, PACKAGE_OPTIONS, SUPPORTED_STOPS, WORKBOOK_STOPS, DEMO_BASE_PRICE, GROUP_ORDER } = load("constants");
+  const { INITIAL_SETTINGS, PACKAGE_OPTIONS, GEARBOX_PACKAGE_OPTIONS, GEARBOX_STOPS, GEARLESS_PACKAGE_OPTIONS, SUPPORTED_STOPS, WORKBOOK_STOPS, DEMO_BASE_PRICE, GROUP_ORDER } = load("constants");
+  const { GEARLESS_CAPACITIES, getGearlessPackages, getGearlessPackageOptions, correctGearlessPackage, getGearlessRailDefault, switchMotor, changeCapacity, changeStops, rulesCapacity } = load("gearless-rules");
   const { PRODUCTS: products } = load("catalog");
   const { calculateRow, calculateLineTotal, groupRowsByCategory, buildQuote, buildWorkbookComparison, selectProducts } = load("calculations");
   const { isBrandSelectable, resolveBrand, getPriceKey, SINGLE_BRAND_PRODUCT_IDS } = load("brand-rules");
@@ -57,11 +58,11 @@ async function run() {
   equal(invoices.reduce((sum, invoice) => sum + invoice.rows.length, 0), 364, "All 364 printed invoice rows mapped");
   equal(invoices.find((i) => i.invoiceNumber === "17784").rows.length, 58, "Newest automatic list: 58 rows incl. all-steel cabin");
   equal(invoices.find((i) => i.invoiceNumber === "19381").rows.length, 60, "Newest semi-automatic list: 60 rows");
-  equal(SUPPORTED_STOPS, [3, 4, 5, 6, 7, 8, 9, 10], "3 to 10 stops: every stop count has the client's printed invoices");
+  equal(SUPPORTED_STOPS, [3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "3 to 12 stops: every stop count has the client's printed invoices");
   equal(WORKBOOK_STOPS, [6, 7, 8], "Excel has exactly three stop columns (kept as evidence)");
-  equal(stopInvoices.map((i) => `${i.stops}/${i.family}`), ["3/auto", "3/semi", "4/auto", "4/semi", "6/auto", "6/semi", "7/auto", "7/semi", "8/auto", "8/semi", "9/auto", "9/semi", "10/auto", "10/semi"], "14 new invoices: 3, 4, 6, 7, 8, 9 and 10 stops, automatic and semi-automatic");
+  equal(stopInvoices.map((i) => `${i.stops}/${i.family}`), ["3/auto", "3/semi", "4/auto", "4/semi", "6/auto", "6/semi", "7/auto", "7/semi", "8/auto", "8/semi", "9/auto", "9/semi", "10/auto", "10/semi", "11/auto", "12/auto"], "16 new invoices: 3 to 12 stops (11 and 12 automatic only)");
   equal(INITIAL_SETTINGS.stops, 5, "Default is the fully specified 5-stop list");
-  equal(products.length, 86, "85 products plus placeholder");
+  equal(products.length, 92, "91 products plus placeholder");
   equal(new Set(products.map((p) => p.id)).size, products.length, "No duplicate catalog IDs");
   const railDemoPrice = { T5: 1000, T9: 2000, "T16.T89": 3000, "T16.T90": 4000 };
   for (const product of products) equal(product.price, product.rail ? railDemoPrice[product.rail.type] : DEMO_BASE_PRICE, `${product.id}: demo base price (rail parts: one distinct price per type)`);
@@ -156,7 +157,7 @@ async function run() {
     : Object.fromEntries(stopInvoices.find((i) => i.stops === stops && i.family === family).rows.map((r) => [r.slot, r.printedQuantity]));
   const standardRow = Object.fromEntries(Object.entries(membership.stopVariants).flatMap(([row, variants]) => variants.map((id) => [id, row])));
   // Client rules by capacity (1405/08/12): rope 10 is 4 x (8 persons: 5 x) the number in its description; fixed counts for three mechanic rows.
-  const ROPE_LENGTH = { 3: 14, 4: 18, 5: 21, 6: 24, 7: 28, 8: 32, 9: 35, 10: 40 };
+  const ROPE_LENGTH = { 3: 14, 4: 18, 5: 21, 6: 24, 7: 28, 8: 32, 9: 35, 10: 40, 11: 43, 12: 47 };
   const CAPACITY_COUNTS = { "4-6": { M009: 8, M006: 24, M011: 780 }, "8": { M009: 10, M006: 32, M011: 1000, "P-PULLEY-40X5": 1 } };
   /** Independent expectation of one quantity: printed list + client rules. */
   const expectedQuantity = (stops, family, capacity, product) => {
@@ -173,7 +174,7 @@ async function run() {
   const motorBrands = ["\u0628\u0647\u0631\u0627\u0646", "\u0627\u0644\u06a9\u0648", "ABB"];
   const controlBrands = ["\u062f\u0627\u062a\u06cc\u0633", "\u067e\u0627\u06cc\u0627", "\u0622\u0631\u06cc\u0627\u0646"];
   let combinations = 0;
-  for (const { value: pack } of PACKAGE_OPTIONS) for (const stops of SUPPORTED_STOPS) for (const capacity of ["4-6", "8"]) for (const motor of ["gearbox", "gearless"]) {
+  for (const { value: pack } of GEARBOX_PACKAGE_OPTIONS) for (const stops of GEARBOX_STOPS) for (const capacity of ["4-6", "8"]) for (const motor of ["gearbox", "gearless"]) {
     combinations += 1;
     const family = pack.includes("semi") ? "semi" : "auto";
     const settings = { ...INITIAL_SETTINGS, pack, stops, capacity, motor };
@@ -213,7 +214,7 @@ async function run() {
   for (const id of ["P-CABIN-DOOR", "P-DOOR-MOTOR", "P-RAIL-FASTEN"]) equal(byId.has(id), false, "Remove duplicate/invented legacy rows");
   // Client (1405/08/19): both families use the SAME two brand-selectable door rows (cabin door, then landing door),
   // then the motor and the controller. Requested layout: this block comes BEFORE the startup rows.
-  for (const stops of SUPPORTED_STOPS) for (const pack of ["auto", "semi", "mech-auto", "mech-semi", "full-auto", "full-semi"]) {
+  for (const stops of GEARBOX_STOPS) for (const pack of ["auto", "semi", "mech-auto", "mech-semi", "full-auto", "full-semi"]) {
     const ids = selectProducts(products, { ...INITIAL_SETTINGS, pack, stops }).map((p) => p.id);
     const door = ids.indexOf("R020");
     // The block sits after the mechanic rows when the package has them, before the startup rows.
@@ -228,7 +229,7 @@ async function run() {
   equal(GROUP_ORDER, ["mechanic", "startup", "rail", "cabin"], "Four price groups");
   equal([...new Set(products.map((p) => p.group))].sort(), [...GROUP_ORDER].sort(), "Catalog uses only the four groups");
   const expectedGroups = { rail: ["rail"], mechanic: ["mechanic"], auto: ["startup"], semi: ["startup"], "mech-auto": ["mechanic", "startup", "cabin"], "mech-semi": ["mechanic", "startup", "cabin"], "full-auto": ["mechanic", "startup", "rail", "cabin"], "full-semi": ["mechanic", "startup", "rail", "cabin"] };
-  for (const stops of SUPPORTED_STOPS) for (const capacity of ["4-6", "8"]) for (const [pack, groups] of Object.entries(expectedGroups)) {
+  for (const stops of GEARBOX_STOPS) for (const capacity of ["4-6", "8"]) for (const [pack, groups] of Object.entries(expectedGroups)) {
     const quote = buildQuote(products, { ...INITIAL_SETTINGS, pack, stops, capacity });
     const sections = groupRowsByCategory(quote.rows);
     equal(sections.map((s) => s.category), groups, `${pack}/${stops}/${capacity}: groups in order`);
@@ -268,7 +269,8 @@ async function run() {
   equal(calculateRow(product, updateNumericSetting(manual, "quantities", "M001", null)).quantity, 96, "Clear override restores the printed quantity");
   equal(calculateRow(product, updateNumericSetting(manual, "quantities", "M001", 0)).total, 0, "Manual zero");
   equal(calculateRow(product, { ...manual, excluded: ["M001"] }).total, null, "Excluded line not charged");
-  for (const stops of [1, 2, 11, 12, 13, 14]) equal(calculateRow(product, { ...INITIAL_SETTINGS, stops }).quantity, null, "Never extrapolate unsupported stops");
+  for (const stops of [1, 2, 13, 14]) equal(calculateRow(product, { ...INITIAL_SETTINGS, stops }).quantity, null, "Never extrapolate unsupported stops");
+  equal([11, 12].map((stops) => calculateRow(product, { ...INITIAL_SETTINGS, stops }).quantity), [172, 188], "11 and 12 stops read their own printed lists (4 x 43, 4 x 47)");
   const legacy = { pack: "mechanic", stops: 7, capacity: "4-6", motor: "gearbox", prices: { M001: 5555 }, quantities: { M001: 23 }, rate: 0 };
   const migrated = parseSettings(legacy);
   equal(migrated.prices.M001, 5555, "Preserve customized master prices");
@@ -353,7 +355,7 @@ async function run() {
     equal(list.map((brand) => item.brandPrices[brand]), list.map((_, index) => 1000 * (index + 1)), `${id}: every brand has its own price`);
   }
   const cabinButtons = products.filter((p) => p.id === "R022" || p.id.startsWith("P-CAB-BTN-"));
-  equal(cabinButtons.length, 8, "Cabin button exists for 3 to 10 stops");
+  equal(cabinButtons.length, 10, "Cabin button exists for 3 to 12 stops");
   for (const item of cabinButtons) equal([item.name, item.brands.length, isBrandSelectable(item), item.brands[0].startsWith("مدیا")], ["شستی کابین", 2, true, true], `${item.id}: cabin button brands, Media first`);
   const twoBrand = { ...byId.get("M001"), brands: ["A", "B"] };
   const brandPrices = { "M001::A": 4000, "M001::B": 5000 };
@@ -493,6 +495,78 @@ async function run() {
   const nine = (family) => buildQuote(products, { ...INITIAL_SETTINGS, pack: family === "semi" ? "full-semi" : "full-auto", stops: 9 }).rows.map((r) => r.product.name);
   equal([nine("auto").includes("شستی طبقه آذرتابش پلکسی طلایی نور آبی"), nine("semi").includes("شستی طبقه آذرتابش پلکسی طلایی نور قرمز")], [true, true], "9 stops: gold floor buttons (blue light automatic, red light semi-automatic)");
   equal([nine("auto").includes("شستی کابین"), byId.get("P-CAB-BTN-9").brands[1]], [true, "آذرتابش 9 دومتری طلایی"], "9 stops: two-metre cabin button, Azartabesh is the gold one");
+
+  // 4f. Gearless: its own filter rules, package menu, default rails and startup replacements.
+  equal(GEARLESS_CAPACITIES, ["8", "13"], "Gearless offers only 8 and 13 persons");
+  equal(GEARLESS_PACKAGE_OPTIONS.map((option) => option.label), [
+    "ریل",
+    "مکانیک و راه اندازی گیرلس دیسکی یک به یک تمام اتومات",
+    "مکانیک و راه اندازی گیرلس دیسکی دو به یک تمام اتومات",
+    "مکانیک و راه اندازی گیرلس بشکه ای (MRL) تمام اتومات",
+    "صفرتاصد گیرلس دیسکی یک به یک تمام اتومات",
+    "صفرتاصد گیرلس دیسکی دو به یک تمام اتومات",
+    "صفرتاصد گیرلس بشکه ای (MRL) تمام اتومات",
+  ], "Gearless package labels are the client's exact strings");
+  const fiveOptions = ["rail", "gearless-mech-2to1-auto", "gearless-mech-mrl-auto", "gearless-full-2to1-auto", "gearless-full-mrl-auto"];
+  const sevenOptions = [
+    "rail", "gearless-mech-1to1-auto", "gearless-mech-2to1-auto", "gearless-mech-mrl-auto",
+    "gearless-full-1to1-auto", "gearless-full-2to1-auto", "gearless-full-mrl-auto",
+  ];
+  equal(getGearlessPackages("13", 5), fiveOptions, "13 persons: five packages, no 1-to-1");
+  equal(getGearlessPackages("8", 8), sevenOptions, "8 persons up to 8 stops: all seven packages");
+  for (const stops of [9, 10, 11, 12]) equal(getGearlessPackages("8", stops), fiveOptions, `8 persons at ${stops} stops: no 1-to-1`);
+  equal(getGearlessPackageOptions("13", 5).map((option) => option.value), fiveOptions, "The menu hides the unavailable packages");
+  equal(correctGearlessPackage("gearless-mech-1to1-auto", "13", 5), "gearless-mech-2to1-auto", "Lost 1-to-1 mechanic falls back to 2-to-1");
+  equal(correctGearlessPackage("gearless-full-1to1-auto", "8", 9), "gearless-full-2to1-auto", "Lost 1-to-1 full falls back to 2-to-1");
+  equal(correctGearlessPackage("rail", "13", 12), "rail", "Rail stays rail");
+  equal(rulesCapacity("13"), "8", "Capacity 13 temporarily uses the 8-person rules");
+  equal(getGearlessRailDefault("8", 8), ["T5", "T9"], "Gearless up to 8 stops keeps the gearbox rail default");
+  for (const [capacity, stops] of [["8", 9], ["8", 12], ["13", 4]]) equal(getGearlessRailDefault(capacity, stops), ["T9", "T16.T90"], `${capacity}/${stops}: gearless rail default T9 + T16.T90`);
+  const gearboxStays = switchMotor({ ...INITIAL_SETTINGS, stops: 10, capacity: "8" }, "gearbox");
+  equal([gearboxStays.capacity, gearboxStays.stops, gearboxStays.pack], ["8", 10, "full-auto"], "Gearbox keeps its own limits");
+  const toGearless = switchMotor(INITIAL_SETTINGS, "gearless");
+  equal([toGearless.capacity, toGearless.stops, toGearless.pack, toGearless.railTypes], ["8", 5, "gearless-full-1to1-auto", ["T5", "T9"]], "Gearbox full package maps to the gearless full 1-to-1 package");
+  const toGearbox = switchMotor({ ...INITIAL_SETTINGS, motor: "gearless", capacity: "13", stops: 11, pack: "gearless-full-2to1-auto" }, "gearbox");
+  equal([toGearbox.capacity, toGearbox.stops, toGearbox.pack], ["8", 10, "full-auto"], "Back to gearbox: 13 becomes 8, 11 stops clamps to 10");
+  const cap13 = changeCapacity({ ...INITIAL_SETTINGS, motor: "gearless", stops: 5, pack: "gearless-full-1to1-auto" }, "13");
+  equal([cap13.pack, cap13.railTypes], ["gearless-full-2to1-auto", ["T9", "T16.T90"]], "Changing to 13 persons repairs the package and sets the gearless rails");
+  const stops9 = changeStops({ ...INITIAL_SETTINGS, motor: "gearless", pack: "gearless-mech-1to1-auto", stops: 8 }, 9);
+  equal([stops9.pack, stops9.railTypes], ["gearless-mech-2to1-auto", ["T9", "T16.T90"]], "Passing 8 stops repairs the package and sets the gearless rails");
+  equal(changeStops({ ...INITIAL_SETTINGS, motor: "gearless", stops: 7 }, 8).railTypes, ["T5", "T9"], "Gearless at 8 stops still starts with T5 + T9");
+  const gearlessQuote = (pack, capacity, stops) => buildQuote(products, { ...INITIAL_SETTINGS, motor: "gearless", pack, capacity, stops, railTypes: getGearlessRailDefault(capacity, stops) });
+  for (const pack of GEARLESS_PACKAGE_OPTIONS.map((option) => option.value)) for (const capacity of GEARLESS_CAPACITIES) for (const stops of [4, 8, 9, 11, 12]) {
+    const quote = gearlessQuote(pack, capacity, stops);
+    const ids = quote.rows.map((row) => row.product.id);
+    equal(ids.includes("R036"), false, `${pack}/${capacity}/${stops}: no three-piece guard pack`);
+    equal(quote.incompleteRows.length, 0, `${pack}/${capacity}/${stops}: nothing blank`);
+    if (pack === "rail") continue;
+    const signs = pack.includes("mrl") ? "P-GL-SIGNS-MRL" : "P-GL-SIGNS-DISK";
+    equal(ids.includes(signs), true, `${pack}: the ${pack.includes("mrl") ? "MRL" : "disk"} signs`);
+    const buffer = capacity === "13" ? "P-GL-BUFFER-3T" : "P-GL-BUFFER-2T";
+    equal(ids.includes(buffer), true, `${pack}/${capacity}: the ${capacity === "13" ? "3" : "2"} ton hydraulic buffer`);
+    equal([byId.get(buffer).brands, byId.get(buffer).brandPrices], [["فراز لطفی", "هیدروفرکو"], { "فراز لطفی": 1000, "هیدروفرکو": 2000 }], `${buffer}: two brands with their own prices`);
+    equal(quote.rows.find((row) => row.product.id === buffer).quantity, 2, `${pack}/${capacity}/${stops}: buffer keeps the printed count`);
+    equal(quote.rows.find((row) => row.product.id === signs).quantity, 1, `${pack}/${capacity}/${stops}: signs keep the printed count`);
+  }
+  for (const pack of ["gearless-full-2to1-auto", "gearless-mech-2to1-auto"]) {
+    const eight = gearlessQuote(pack, "8", 5);
+    const thirteen = gearlessQuote(pack, "13", 5);
+    const nonRail = (quote) => quote.rows.filter((row) => row.product.group !== "rail");
+    const sameSlot = (row) => (row.product.id.startsWith("P-GL-BUFFER-") ? "R003" : row.product.id);
+    equal(nonRail(thirteen).map(sameSlot), nonRail(eight).map(sameSlot), `${pack}: capacity 13 has the same non-rail rows as 8 (buffer model and rails differ)`);
+    equal(nonRail(thirteen).map((row) => row.quantity), nonRail(eight).map((row) => row.quantity), `${pack}: capacity 13 has the same quantities as 8`);
+
+  }
+  for (const stops of [11, 12]) {
+    const invoice = stopInvoices.find((entry) => entry.stops === stops);
+    const quote = gearlessQuote("gearless-full-2to1-auto", "8", stops);
+    equal([invoice.rows.length, quote.rows.length], [57, 55], `${stops} stops: 57 printed rows, 55 gearless rows (R036 removed, T9 + T16 bolts merged, cabin added)`);
+    equal(quote.rows.find((row) => row.product.id === "P-CAB-BTN-" + stops).product.brands.every((brand) => brand.split(" ").includes(String(stops))), true, `${stops} stops: the cabin button of that stop count`);
+  }
+  for (const { value: pack } of GEARBOX_PACKAGE_OPTIONS) for (const stops of GEARBOX_STOPS) for (const capacity of ["4-6", "8"]) {
+    const ids = getPackageProductIds(pack, config(capacity, stops));
+    equal(ids.some((id) => id.startsWith("P-GL-")), false, `${pack}/${stops}: gearbox never shows a gearless product`);
+  }
 
   // 5. Real persistence functions, with mocked storage/IPC (not a native Rust test).
   const values = new Map();

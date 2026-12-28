@@ -1,6 +1,7 @@
 import stopData from "../../data/stop-quantities.json";
 import membership from "../../data/reference/package-membership.json";
 import { formatNumber } from "./format";
+import { rulesCapacity } from "./gearless-rules";
 import { getRailFamily } from "./rail-rules";
 import type { Capacity, Product, RailFamily, RailKind } from "./types";
 
@@ -20,18 +21,28 @@ export interface StopList {
   variants: Record<string, string>;
 }
 
+/** The data only defines these two rule sets; capacity 13 maps to 8 through rulesCapacity. */
+type RulesCapacity = "4-6" | "8";
 interface CapacityRules {
-  ropeMultiplier: Record<Capacity, number>;
-  quantities: Record<Capacity, Record<string, number>>;
+  ropeMultiplier: Record<RulesCapacity, number>;
+  quantities: Record<RulesCapacity, Record<string, number>>;
 }
 
 const ROPE_ID = "M001";
 const LISTS = stopData.stops as unknown as Record<string, Partial<Record<StartupFamily, StopList>>>;
 const CAPACITY_RULES = stopData.capacityRules as CapacityRules;
-/** Variant product ID -> the standard row it replaces. */
-const STANDARD_ROW: Record<string, string> = Object.fromEntries(
-  Object.entries(membership.stopVariants).flatMap(([row, variants]) => variants.map((id) => [id, row])),
-);
+/** Variant or gearless replacement product ID -> the standard row it replaces. */
+const STANDARD_ROW: Record<string, string> = {
+  ...Object.fromEntries(
+    Object.entries(membership.stopVariants).flatMap(([row, variants]) => variants.map((id) => [id, row])),
+  ),
+  ...Object.fromEntries(
+    Object.entries(membership.gearless.replaceByCapacity).flatMap(([row, byCapacity]) =>
+      Object.values(byCapacity).map((id) => [id, row]),
+    ),
+  ),
+  ...Object.fromEntries(Object.values(membership.gearless.signsByModel).map((id) => [id, "R034"])),
+};
 
 export function getStopList(stops: number, family: StartupFamily): StopList | undefined {
   return LISTS[String(stops)]?.[family];
@@ -59,10 +70,11 @@ export interface ListQuantity {
  */
 export function getListQuantity(list: StopList, product: Product, capacity: Capacity): ListQuantity | null {
   if (product.rail) return { value: list.rails[getRailFamily(product.rail.type)][product.rail.kind], note: "" };
-  const fixed = CAPACITY_RULES.quantities[capacity][product.id];
-  if (fixed !== undefined) return { value: fixed, note: capacity === "8" ? " (ویژهٔ ۸ نفر)" : "" };
+  const rules = rulesCapacity(capacity) as RulesCapacity;
+  const fixed = CAPACITY_RULES.quantities[rules][product.id];
+  if (fixed !== undefined) return { value: fixed, note: rules === "8" ? " (ویژهٔ ۸ نفر)" : "" };
   if (product.id === ROPE_ID) {
-    const multiplier = CAPACITY_RULES.ropeMultiplier[capacity];
+    const multiplier = CAPACITY_RULES.ropeMultiplier[rules];
     return { value: multiplier * list.ropeLength, note: ` (${formatNumber(multiplier)}×${formatNumber(list.ropeLength)})` };
   }
   const value = list.quantities[STANDARD_ROW[product.id] ?? product.id];

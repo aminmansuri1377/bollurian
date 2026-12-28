@@ -2,6 +2,7 @@ import membership from "../../data/reference/package-membership.json";
 import { PRODUCTS } from "./catalog";
 import { isSupportedStop } from "./constants";
 import { formatNumber } from "./format";
+import { rulesCapacity } from "./gearless-rules";
 import { getStartupFamily } from "./package-rules";
 import { shouldMergeRailBolts } from "./rail-rules";
 import { getListQuantity, getStopList } from "./stop-lists";
@@ -46,7 +47,7 @@ function resolveBaseQuantity(product: Product, settings: QuoteSettings): Resolve
   }
   // Exact printed quantities of the client's invoice for this stop count (automatic or semi-automatic family).
   const list = getStopList(settings.stops, getStartupFamily(settings.pack));
-  const printed = list && getListQuantity(list, product, settings.capacity);
+  const printed = list && getListQuantity(list, product, rulesCapacity(settings.capacity));
   if (list && printed) {
     return { value: printed.value, source: "invoice", reference: `پیش‌فاکتور ${formatNumber(settings.stops)} توقف ${list.source}${printed.note}` };
   }

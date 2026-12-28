@@ -1,3 +1,4 @@
+import { rulesCapacity } from "./gearless-rules";
 import type { Product, QuoteSettings, RailSelection, RailType } from "./types";
 
 const RAIL_CHOICES_BY_SLOT: Readonly<Record<0 | 1, readonly RailType[]>> = {
@@ -76,7 +77,7 @@ export function withClientQuoteDefaults(
     if (!brands[productId]) brands[productId] = brand;
   }
 
-  if (settings.capacity === "8") {
+  if (rulesCapacity(settings.capacity) === "8") {
     for (const [productId, brand] of Object.entries(
       CAPACITY_8_DEFAULT_BRANDS,
     )) {

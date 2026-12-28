@@ -2,19 +2,17 @@ import type { FormEvent } from "react";
 import {
   GEARBOX_PACKAGE_OPTIONS,
   GEARBOX_STOPS,
-  GEARLESS_PACKAGE_OPTIONS,
   GEARLESS_STOPS,
   isSupportedStop,
 } from "@/lib/price-manager/constants";
 import { formatNumber } from "@/lib/price-manager/format";
-import type {
-  Capacity,
-  MotorType,
-  PackageId,
-  QuoteSettings,
-  RailSelection,
-  SupportedStop,
-} from "@/lib/price-manager/types";
+import {
+  changeCapacity,
+  changeStops,
+  getGearlessPackageOptions,
+  switchMotor,
+} from "@/lib/price-manager/gearless-rules";
+import type { Capacity, MotorType, PackageId, QuoteSettings } from "@/lib/price-manager/types";
 import { SelectField } from "@/components/ui/select-field";
 
 interface ElevatorFiltersProps {
@@ -22,16 +20,6 @@ interface ElevatorFiltersProps {
   disabled: boolean;
   onChange: (patch: Partial<QuoteSettings>) => void;
   onBuildList: () => void;
-}
-
-const GEARLESS_13_RAILS: RailSelection = ["T9", "T16.T89"];
-
-function includesStop(options: readonly SupportedStop[], value: SupportedStop): boolean {
-  return options.some((stop) => stop === value);
-}
-
-function includesPackage(options: readonly { value: PackageId; label: string }[], value: PackageId): boolean {
-  return options.some((option) => option.value === value);
 }
 
 export function ElevatorFilters({
@@ -55,58 +43,13 @@ export function ElevatorFilters({
         { value: "4-6", label: "۴ تا ۶ نفر" },
         { value: "8", label: "۸ نفر" },
       ];
-  const packageOptions = gearless ? GEARLESS_PACKAGE_OPTIONS : GEARBOX_PACKAGE_OPTIONS;
+  const packageOptions = gearless
+    ? getGearlessPackageOptions(settings.capacity, settings.stops)
+    : GEARBOX_PACKAGE_OPTIONS;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     onBuildList();
-  }
-
-  function handleMotorChange(value: string) {
-    const motor = value as MotorType;
-
-    if (motor === "gearless") {
-      const capacity: Capacity = settings.capacity === "8" || settings.capacity === "13" ? settings.capacity : "8";
-      const pack: PackageId = includesPackage(GEARLESS_PACKAGE_OPTIONS, settings.pack)
-        ? settings.pack
-        : settings.pack.startsWith("full-")
-          ? "gearless-full-1to1-auto"
-          : "gearless-mech-1to1-auto";
-
-      onChange({
-        motor,
-        capacity,
-        stops: includesStop(GEARLESS_STOPS, settings.stops) ? settings.stops : 4,
-        pack,
-        excluded: [],
-        ...(capacity === "13" ? { railTypes: GEARLESS_13_RAILS } : {}),
-      });
-      return;
-    }
-
-    const pack: PackageId = includesPackage(GEARBOX_PACKAGE_OPTIONS, settings.pack)
-      ? settings.pack
-      : settings.pack === "rail"
-        ? "rail"
-        : settings.pack.startsWith("gearless-full-")
-          ? "full-auto"
-          : "mech-auto";
-
-    onChange({
-      motor,
-      capacity: settings.capacity === "13" ? "8" : settings.capacity,
-      stops: includesStop(GEARBOX_STOPS, settings.stops) ? settings.stops : 10,
-      pack,
-      excluded: [],
-    });
-  }
-
-  function handleCapacityChange(value: string) {
-    const capacity = value as Capacity;
-    onChange({
-      capacity,
-      ...(gearless && capacity === "13" ? { railTypes: GEARLESS_13_RAILS } : {}),
-    });
   }
 
   return (
@@ -127,7 +70,7 @@ export function ElevatorFilters({
             label="ظرفیت نفرات"
             value={settings.capacity}
             options={capacityOptions}
-            onChange={handleCapacityChange}
+            onChange={(value) => onChange(changeCapacity(settings, value as Capacity))}
           />
           <SelectField
             compact
@@ -138,7 +81,7 @@ export function ElevatorFilters({
               { value: "gearbox", label: "آسانسور گیربکس" },
               { value: "gearless", label: "آسانسور گیرلس" },
             ]}
-            onChange={handleMotorChange}
+            onChange={(value) => onChange(switchMotor(settings, value as MotorType))}
           />
           <SelectField
             compact
@@ -148,7 +91,7 @@ export function ElevatorFilters({
             options={stopOptions}
             onChange={(value) => {
               const stops = Number(value);
-              if (isSupportedStop(stops)) onChange({ stops });
+              if (isSupportedStop(stops)) onChange(changeStops(settings, stops));
             }}
           />
           <SelectField

@@ -14,12 +14,12 @@ export const GEARBOX_PACKAGE_OPTIONS: { value: PackageId; label: string }[] = [
 
 export const GEARLESS_PACKAGE_OPTIONS: { value: PackageId; label: string }[] = [
   { value: "rail", label: "ریل" },
-  { value: "gearless-mech-1to1-auto", label: "مکانیک راه اندازی گیرلس دیسکی یک به یک تمام اتومات" },
-  { value: "gearless-mech-2to1-auto", label: "مکانیک راه اندازی گیرلس دیسکی دو به یک تمام اتومات" },
-  { value: "gearless-mech-mrl-auto", label: "مکانیک راه اندازی گیرلس بشکه ای ( MRL ) تمام اتومات" },
+  { value: "gearless-mech-1to1-auto", label: "مکانیک و راه اندازی گیرلس دیسکی یک به یک تمام اتومات" },
+  { value: "gearless-mech-2to1-auto", label: "مکانیک و راه اندازی گیرلس دیسکی دو به یک تمام اتومات" },
+  { value: "gearless-mech-mrl-auto", label: "مکانیک و راه اندازی گیرلس بشکه ای (MRL) تمام اتومات" },
   { value: "gearless-full-1to1-auto", label: "صفرتاصد گیرلس دیسکی یک به یک تمام اتومات" },
   { value: "gearless-full-2to1-auto", label: "صفرتاصد گیرلس دیسکی دو به یک تمام اتومات" },
-  { value: "gearless-full-mrl-auto", label: "صفرتاصد گیرلس بشکه ای ( MRL ) تمام اتومات" },
+  { value: "gearless-full-mrl-auto", label: "صفرتاصد گیرلس بشکه ای (MRL) تمام اتومات" },
 ];
 
 /** All valid package IDs. UI filters still expose only the options for the selected motor type. */

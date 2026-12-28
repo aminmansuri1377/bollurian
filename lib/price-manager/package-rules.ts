@@ -1,5 +1,6 @@
 import membership from "../../data/reference/package-membership.json";
 import { getRailProductIds, shouldMergeRailBolts } from "./rail-rules";
+import { isGearlessPackage, rulesCapacity } from "./gearless-rules";
 import { getStopList, isListed, resolveVariant, type StartupFamily } from "./stop-lists";
 import type { Capacity, PackageId, Product, QuoteSettings } from "./types";
 
@@ -7,7 +8,7 @@ interface PackageParts {
   mechanic: boolean;
   rail: boolean;
   startup: StartupFamily | null;
-  /** The all-steel cabin closes only the four packages that contain the startup list. */
+  /** The all-steel cabin closes only the packages that contain the startup list. */
   cabin: boolean;
 }
 
@@ -22,24 +23,24 @@ const PACKAGE_PARTS: Record<PackageId, PackageParts> = {
   "full-auto": { mechanic: true, rail: true, startup: "auto", cabin: true },
   "full-semi": { mechanic: true, rail: true, startup: "semi", cabin: true },
 
-  // Phase 2: keep the new Gearless packages valid without leaking Gearbox rows into them.
-  // Their dedicated products/quantities will be added incrementally in the Gearless branch.
-  "gearless-mech-1to1-auto": { mechanic: false, rail: false, startup: null, cabin: false },
-  "gearless-mech-2to1-auto": { mechanic: false, rail: false, startup: null, cabin: false },
-  "gearless-mech-mrl-auto": { mechanic: false, rail: false, startup: null, cabin: false },
-  "gearless-full-1to1-auto": { mechanic: false, rail: false, startup: null, cabin: false },
-  "gearless-full-2to1-auto": { mechanic: false, rail: false, startup: null, cabin: false },
-  "gearless-full-mrl-auto": { mechanic: false, rail: false, startup: null, cabin: false },
+  // Gearless uses the same product structure as the automatic gearbox packages for now:
+  // "mechanic" packages match mech-auto, "full" packages match full-auto.
+  "gearless-mech-1to1-auto": { mechanic: true, rail: false, startup: "auto", cabin: true },
+  "gearless-mech-2to1-auto": { mechanic: true, rail: false, startup: "auto", cabin: true },
+  "gearless-mech-mrl-auto": { mechanic: true, rail: false, startup: "auto", cabin: true },
+  "gearless-full-1to1-auto": { mechanic: true, rail: true, startup: "auto", cabin: true },
+  "gearless-full-2to1-auto": { mechanic: true, rail: true, startup: "auto", cabin: true },
+  "gearless-full-mrl-auto": { mechanic: true, rail: true, startup: "auto", cabin: true },
 };
 
 /** Client rule: 4-6 persons use a 6.1 kW motor, 8 persons a 7.3 kW motor (brands Behran, Elco, ABB). */
 export function requiredMotorPower(capacity: Capacity): 6.1 | 7.3 {
-  return capacity === "8" ? 7.3 : 6.1;
+  return rulesCapacity(capacity) === "8" ? 7.3 : 6.1;
 }
 
 /** Client rule: 4-6 persons use a 7.5 kW controller, 8 persons an 11 kW one (brands Datis, Paya, Aryan). */
 export function requiredControllerPower(capacity: Capacity): 7.5 | 11 {
-  return capacity === "8" ? 11 : 7.5;
+  return rulesCapacity(capacity) === "8" ? 11 : 7.5;
 }
 
 export function matchesCapacity(product: Product, capacity: Capacity): boolean {
@@ -67,15 +68,42 @@ const STARTUP_ROW_ORDER: readonly string[] = [
   "R012", "R013", "R008", "R028", "R007", "P-STARTUP-BOLT10", "P-STARTUP-BOLT8",
 ];
 const STARTUP_ROW_RANK = new Map(STARTUP_ROW_ORDER.map((slot, index) => [slot, index]));
-/** Motor and controller variants share a slot; rows missing from the list (semi-only tail) keep their order at the end. */
+/** Products that replace a standard row keep the slot of the row they replace. */
+const REPLACED_SLOT: Record<string, string> = {
+  ...Object.fromEntries(
+    Object.entries(membership.gearless.replaceByCapacity).flatMap(([row, byCapacity]) =>
+      Object.values(byCapacity).map((id) => [id, row]),
+    ),
+  ),
+  ...Object.fromEntries(Object.values(membership.gearless.signsByModel).map((id) => [id, "R034"])),
+};
 const startupSlot = (id: string): string =>
-  id.startsWith("P-MOTOR-") ? "P-MOTOR" : id.startsWith("P-CONTROL-") ? "P-CONTROL" : id;
+  id.startsWith("P-MOTOR-")
+    ? "P-MOTOR"
+    : id.startsWith("P-CONTROL-")
+      ? "P-CONTROL"
+      : REPLACED_SLOT[id] ?? id;
 const sortStartupRows = (ids: string[]): string[] =>
   [...ids].sort(
     (a, b) =>
       (STARTUP_ROW_RANK.get(startupSlot(a)) ?? STARTUP_ROW_ORDER.length) -
       (STARTUP_ROW_RANK.get(startupSlot(b)) ?? STARTUP_ROW_ORDER.length),
   );
+
+/** Gearless-only rows: R036 is removed, R003 and R034 are replaced, both keeping their slot. */
+function applyGearlessRows(ids: string[], packageId: PackageId, capacity: Capacity): string[] {
+  const { remove, signsByModel } = membership.gearless;
+  const replaceByCapacity = membership.gearless.replaceByCapacity as Record<string, Record<string, string>>;
+  const signs = packageId.includes("mrl") ? signsByModel.mrl : signsByModel.disk;
+  const removed = new Set(remove);
+  return ids
+    .filter((id) => !removed.has(id))
+    .map((id) => {
+      if (id === "R034") return signs;
+      const byCapacity: Record<string, string> | undefined = replaceByCapacity[id];
+      return byCapacity?.[capacity] ?? id;
+    });
+}
 
 /**
  * Row order follows the client's quote layout: mechanic rows, the startup rows in
@@ -85,7 +113,7 @@ const sortStartupRows = (ids: string[]): string[] =>
 export function getPackageProductIds(packageId: PackageId, { capacity, railTypes, stops }: PackageConfig): string[] {
   const parts = PACKAGE_PARTS[packageId];
   const list = getStopList(stops, getStartupFamily(packageId));
-  const substitutions: Record<string, string> = capacity === "8" ? membership.capacity8Substitutions : {};
+  const substitutions: Record<string, string> = rulesCapacity(capacity) === "8" ? membership.capacity8Substitutions : {};
   const ids: string[] = [];
   if (parts.mechanic) ids.push(...membership.mechanic.map((id) => substitutions[id] ?? id));
   if (parts.startup) {
@@ -103,7 +131,8 @@ export function getPackageProductIds(packageId: PackageId, { capacity, railTypes
     ];
     ids.push(...sortStartupRows(startup));
   }
-  const listed = list ? ids.filter((id) => isListed(list, id)).map((id) => resolveVariant(list, id)) : ids;
+  let listed = list ? ids.filter((id) => isListed(list, id)).map((id) => resolveVariant(list, id)) : ids;
+  if (isGearlessPackage(packageId)) listed = applyGearlessRows(listed, packageId, capacity);
   if (parts.rail) {
     // Rails, brackets and clips follow the two chosen rail types. T9 + T16 turn every rail bolt into a bolt 12.
     listed.push(...getRailProductIds(railTypes));
