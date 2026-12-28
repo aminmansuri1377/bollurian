@@ -36,7 +36,7 @@ export function QuotePrintRow({ row, rowNumber, rowHeight = QUOTE_ROW_HEIGHT }: 
         {/* Keep the unit, but never make it a second line below the quantity. */}
         <span className="inline-flex items-baseline justify-center gap-2 whitespace-nowrap leading-[14px]">
           <bdi>{quantity === null ? "\u2014" : formatNumber(quantity)}</bdi>
-          {product.unit && <span className="text-[10px] text-brand/65">{product.unit}</span>}
+          {product.unit && <span className="text-[12px] text-brand/65">{product.unit}</span>}
         </span>
       </td>
       <td className={`${cellClasses} px-1`} style={{ height: rowHeight }}>
@@ -45,7 +45,7 @@ export function QuotePrintRow({ row, rowNumber, rowHeight = QUOTE_ROW_HEIGHT }: 
       <td className={`${cellClasses} px-1`} style={{ height: rowHeight }}>
         <span className="inline-flex items-baseline justify-center gap-1 whitespace-nowrap">
           <bdi>{formatMoney(total)}</bdi>
-          <span className="text-[8px] text-brand/65">تومان</span>
+          <span className="text-[10px] text-brand/65">تومان</span>
         </span>
       </td>
     </tr>

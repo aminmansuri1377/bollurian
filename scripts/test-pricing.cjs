@@ -41,7 +41,7 @@ async function run() {
   const persistence = load("persistence");
   const workbook = readJSON("tests/fixtures/workbook-reference.json");
   /** Client request: the printed unit of these rows, where it differs from the workbook's own unit. */
-  const UNIT_OVERRIDES = { M011: "کیلو", R004: "عدد", R009: "متر", R010: "متر", R017: "عدد", R028: "عدد", R034: "عدد", R036: "عدد" };
+  const UNIT_OVERRIDES = { M011: "کیلو", R004: "عدد", R009: "متر", R010: "متر", R017: "عدد", R028: "عدد", R034: "عدد", R036: "عدد", R008: "عدد", R011: "عدد", R013: "عدد", R020: "عدد", R031: "عدد" };
   const invoices = readJSON("data/reference/invoices.json").invoices;
   const stopInvoices = readJSON("data/reference/stop-invoices.json").invoices;
   const membership = readJSON("data/reference/package-membership.json");
@@ -93,18 +93,26 @@ async function run() {
     equal([original.subtotals.mechanic, original.subtotals.startup, original.total], originalTotals[stops], `Original-price SUMIF/SUM ${stops}`);
   }
 
-  // 2. Package membership: the newest client lists (17784 / 19381) fix the row set AND the exact row order.
-  //    The row order was revised after those files: the requested layout prints the motor, the controller
-  //    and the two doors BEFORE the startup rows, so every invoice row list is compared in that order.
+  // 2. Package membership: the newest client lists (17784 / 19381) fix the row set; the startup group
+  //    follows the client's newer row order, while rail and cabin keep the invoice order.
   const retired = new Set(membership.retired);
-  /** motor, controller, landing door, cabin door: at the end of the old lists, now before the startup rows. */
-  const LEADING_ORDER = ["P-MOTOR-6.1", "P-MOTOR-7.3", "P-CONTROL-7.5", "P-CONTROL-11", "P-LANDING-DOOR", "R020"];
-  const LEADING_BLOCK = new Set(LEADING_ORDER);
+  /** Client order of the startup group; the semi-only rows are not in the list and stay last. */
+  const CLIENT_STARTUP_ORDER = [
+    "P-MOTOR-6.1", "P-MOTOR-7.3", "P-CONTROL-7.5", "P-CONTROL-11", "P-LANDING-DOOR", "R020",
+    "R029", "R002", "R016", "R017", "R003", "R037", "R036", "R034", "P-EARTH-WIRE", "R031",
+    "R030", "R009", "R010", "R011", "R023", "R022", "R025", "R035", "R001", "R032",
+    "R015", "R019", "R006", "R024", "R005", "R004", "R012", "R013", "R008", "R028",
+    "R007", "P-STARTUP-BOLT10", "P-STARTUP-BOLT8",
+    "P-SEMI-DICTATOR", "P-SEMI-LOCK", "P-SEMI-SPRING",
+  ];
+  const CLIENT_STARTUP_RANK = new Map(CLIENT_STARTUP_ORDER.map((id, index) => [id, index]));
   const MECHANIC_ROWS = membership.mechanic.length;
   const reviseOrder = (ids) => {
-    const rest = ids.filter((id) => !LEADING_BLOCK.has(id));
-    const leading = LEADING_ORDER.filter((id) => ids.includes(id));
-    return [...rest.slice(0, MECHANIC_ROWS), ...leading, ...rest.slice(MECHANIC_ROWS)];
+    const rest = ids.filter((id) => !CLIENT_STARTUP_RANK.has(id));
+    const startup = ids
+      .filter((id) => CLIENT_STARTUP_RANK.has(id))
+      .sort((a, b) => CLIENT_STARTUP_RANK.get(a) - CLIENT_STARTUP_RANK.get(b));
+    return [...rest.slice(0, MECHANIC_ROWS), ...startup, ...rest.slice(MECHANIC_ROWS)];
   };
   // Older invoices are evidence of the family sets only: P-SEMI-CAM is retired, and the client wants the all-steel cabin last in EVERY package.
   // The all-steel cabin closes only the four packages that contain the startup list (client message 1405/08/12).
@@ -129,11 +137,11 @@ async function run() {
   const fullAuto = invoices.find((i) => i.invoiceNumber === "17784");
   equal(getPackageProductIds("rail", config()), fullAuto.rows.slice(48, -1).map((r) => r.productId), "Rail-only is the rail block of the full-auto list (no cabin)");
   const semiIds = getPackageProductIds("semi", config());
-  // Requested layout: motor and controller come first, then the doors, then the startup rows (dictator/lock/spring included).
-  equal(semiIds.indexOf("P-MOTOR-6.1") < semiIds.indexOf("P-LANDING-DOOR") && semiIds.indexOf("P-LANDING-DOOR") < semiIds.indexOf("P-SEMI-DICTATOR"), true, "Semi: motor and controller come before the doors, and the doors before the dictator");
-  equal(semiIds.slice(0, 6), ["P-MOTOR-6.1", "P-CONTROL-7.5", "P-LANDING-DOOR", "R020", "R029", "P-EARTH-WIRE"], "Semi: motor, controller, landing door, cabin door before the startup rows");
-  equal(semiIds.slice(6, 9), ["R030", "R031", "R032"], "Semi wiring order");
-  equal(getPackageProductIds("auto", config()).slice(6, 9), ["R031", "R032", "R030"], "Automatic wiring order");
+  // Client startup order: motor, controller, doors, travelling cable, overload, then the rest of the list.
+  equal(semiIds.indexOf("P-LANDING-DOOR") < semiIds.indexOf("P-SEMI-DICTATOR"), true, "Semi: the client startup rows come before the semi-only dictator");
+  equal(semiIds.slice(0, 9), ["P-MOTOR-6.1", "P-CONTROL-7.5", "P-LANDING-DOOR", "R020", "R029", "R002", "R016", "R017", "R003"], "Semi: client startup order");
+  equal(getPackageProductIds("auto", config()).slice(0, 9), ["P-MOTOR-6.1", "P-CONTROL-7.5", "P-LANDING-DOOR", "R020", "R029", "R002", "R016", "R017", "R003"], "Automatic: same client startup order");
+  equal(semiIds.slice(-3), ["P-SEMI-DICTATOR", "P-SEMI-LOCK", "P-SEMI-SPRING"], "Semi-only rows stay after the client list");
   equal(semiIds.includes("P-SEMI-CAM"), false, "No mechanical cam in the newest semi list");
   // Printed quantity of every standard row ("slot") of the 14 client lists: 5 stops (17784 / 19381) and the 14 new invoices.
   const slotName = (productId) => {
